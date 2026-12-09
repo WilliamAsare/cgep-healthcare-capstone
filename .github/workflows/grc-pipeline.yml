@@ -1,0 +1,180 @@
+
+name: CGE-P Healthcare GRC Pipeline
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: healthcare-grc-deployment
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  TF_IN_AUTOMATION: true
+  TF_VERSION: 1.17.2
+  EVIDENCE_BUCKET: cgep-lab-grc-evidence-vault-b0851804
+
+jobs:
+  plan-and-policy:
+    name: Terraform Plan and Policy Gate
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Initialize Terraform
+        run: terraform -chdir=terraform init
+
+      - name: Terraform format check
+        run: terraform -chdir=terraform fmt -check -recursive
+
+      - name: Terraform validation
+        run: terraform -chdir=terraform validate
+
+      - name: Install OPA
+        uses: open-policy-agent/setup-opa@v2
+        with:
+          version: latest
+
+      - name: Run Rego unit tests
+        run: opa test policies/ -v
+
+      - name: Install Conftest
+        run: |
+          curl -fsSL \
+            https://github.com/open-policy-agent/conftest/releases/download/v0.56.0/conftest_0.56.0_Linux_x86_64.tar.gz \
+            -o /tmp/conftest.tar.gz
+          tar -xzf /tmp/conftest.tar.gz -C /tmp
+          sudo install /tmp/conftest /usr/local/bin/conftest
+          conftest --version
+
+      - name: Generate Terraform plan
+        run: terraform -chdir=terraform plan -out=tfplan
+
+      - name: Export Terraform plan JSON
+        run: terraform -chdir=terraform show -json tfplan > terraform/plan.json
+
+      - name: Run HIPAA Conftest gate
+        run: conftest test terraform/plan.json -p policies --all-namespaces
+
+      - name: Generate plan summary
+        run: |
+          jq '{
+            terraform_version: .terraform_version,
+            format_version: .format_version,
+            resource_changes: [
+              .resource_changes[]? |
+              {
+                address: .address,
+                actions: .change.actions
+              }
+            ]
+          }' terraform/plan.json > terraform/plan-summary.json
+
+      - name: Upload reviewed plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-terraform-plan
+          path: |
+            terraform/tfplan
+            terraform/plan-summary.json
+          retention-days: 1
+
+  approved-apply-and-evidence:
+    name: Approved Apply and Evidence Signing
+    needs: plan-and-policy
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: production
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PRODUCTION_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Initialize Terraform
+        run: terraform -chdir=terraform init
+
+      - name: Download reviewed plan
+        uses: actions/download-artifact@v4
+        with:
+          name: reviewed-terraform-plan
+          path: terraform
+
+      - name: Apply reviewed plan
+        run: terraform -chdir=terraform apply -auto-approve tfplan
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3.8.2
+
+      - name: Sign plan summary
+        run: |
+          cosign sign-blob \
+            --yes \
+            --bundle terraform/plan-summary.sigstore.json \
+            terraform/plan-summary.json
+
+      - name: Generate evidence receipt
+        run: |
+          (
+            cd terraform
+            sha256sum plan-summary.json plan-summary.sigstore.json > evidence.sha256
+          )
+
+          cat > terraform/receipt.json <<EOF_RECEIPT
+          {
+            "project": "CGE-P Healthcare Capstone",
+            "framework": "HIPAA Security Rule",
+            "workflow": "${GITHUB_WORKFLOW}",
+            "run_id": "${GITHUB_RUN_ID}",
+            "commit": "${GITHUB_SHA}",
+            "evidence_bucket": "${EVIDENCE_BUCKET}",
+            "signature": "Cosign keyless"
+          }
+          EOF_RECEIPT
+
+      - name: Upload signed evidence
+        run: |
+          DEST="s3://${EVIDENCE_BUCKET}/runs/${GITHUB_RUN_ID}"
+
+          aws s3 cp terraform/plan-summary.json "$DEST/plan-summary.json"
+          aws s3 cp terraform/plan-summary.sigstore.json "$DEST/plan-summary.sigstore.json"
+          aws s3 cp terraform/evidence.sha256 "$DEST/evidence.sha256"
+          aws s3 cp terraform/receipt.json "$DEST/receipt.json"
+
+      - name: Verify evidence upload
+        run: |
+          aws s3 ls "s3://${EVIDENCE_BUCKET}/runs/${GITHUB_RUN_ID}/"
