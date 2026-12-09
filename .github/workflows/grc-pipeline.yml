@@ -178,3 +178,9 @@ jobs:
       - name: Verify evidence upload
         run: |
           aws s3 ls "s3://${EVIDENCE_BUCKET}/runs/${GITHUB_RUN_ID}/"
+
+      - name: Diagnose GitHub OIDC configuration
+        run: |
+          echo "Repository: $GITHUB_REPOSITORY"
+          echo "Git ref: $GITHUB_REF"
+          echo "Plan role ARN: ${{ vars.AWS_PLAN_ROLE_ARN }}"
