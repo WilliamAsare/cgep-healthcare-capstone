@@ -68,6 +68,24 @@ jobs:
           sudo install /tmp/conftest /usr/local/bin/conftest
           conftest --version
 
+      - name: Package Lambda handler
+        run: |
+          python - <<'PYTHON'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+
+          source = Path("terraform/lambda/handler.py")
+          target = Path("terraform/lambda/handler.zip")
+
+          if not source.is_file():
+              raise SystemExit(f"Lambda source missing: {source}")
+
+          with ZipFile(target, "w", ZIP_DEFLATED) as archive:
+              archive.write(source, arcname="handler.py")
+
+          print(f"Created {target}")
+          PYTHON
+
       - name: Generate Terraform plan
         run: terraform -chdir=terraform plan -out=tfplan
 
@@ -98,6 +116,7 @@ jobs:
           path: |
             terraform/tfplan
             terraform/plan-summary.json
+            terraform/lambda/handler.zip
           retention-days: 1
 
   approved-apply-and-evidence:
