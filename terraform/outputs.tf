@@ -24,3 +24,13 @@ output "vpc_id" {
 output "private_subnet_ids" {
   value = aws_subnet.private[*].id
 }
+
+output "evidence_vault_bucket" {
+  value       = var.evidence_vault_bucket
+  description = "Existing S3 bucket used for GRC evidence."
+}
+
+output "cloudtrail_arn" {
+  value       = aws_cloudtrail.management.arn
+  description = "Multi-region CloudTrail management event trail."
+}

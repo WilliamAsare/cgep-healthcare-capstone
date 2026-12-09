@@ -1,17 +1,40 @@
-# Terraform
+
+# Terraform working files
 .terraform/
-.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
 *.tfvars
 !terraform.tfvars.example
 tfplan
 *.tfplan
+terraform/plan.json
 crash.log
 
-# Lambda build
+# Keep provider dependency lock file
+# Commit .terraform.lock.hcl for reproducible provider versions.
+
+# Lambda build artifacts
 terraform/lambda/handler.zip
 
-# Local
-evidence/
+# Generated evidence, but preserve design documentation
+evidence/*
+!evidence/design/
+evidence/design/*
+!evidence/design/control-mapping.md
+
+# Local environment
+.venv/
 .DS_Store
+
+# Terraform bootstrap state
+bootstrap-state/.terraform/
+bootstrap-state/*.tfstate
+bootstrap-state/*.tfstate.*
+bootstrap-state/*.tfplan
+bootstrap-state/crash.log
+
+# Terraform generated evidence
+terraform/plan-summary.json
+terraform/plan-summary.sigstore.json
+terraform/evidence.sha256
+terraform/receipt.json

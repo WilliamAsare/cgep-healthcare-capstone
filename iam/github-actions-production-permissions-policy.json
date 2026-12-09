@@ -1,0 +1,102 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "TerraformStateBucketAccess",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:GetBucketLocation"
+      ],
+      "Resource": "arn:aws:s3:::cgep-lab-terraform-state-143941265181"
+    },
+    {
+      "Sid": "TerraformStateAndLockAccess",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::cgep-lab-terraform-state-143941265181/cgep-healthcare-capstone/terraform.tfstate",
+        "arn:aws:s3:::cgep-lab-terraform-state-143941265181/cgep-healthcare-capstone/terraform.tfstate.tflock"
+      ]
+    },
+    {
+      "Sid": "TerraformInfrastructureManagement",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:*",
+        "dynamodb:*",
+        "lambda:*",
+        "s3:*",
+        "kms:*",
+        "logs:*",
+        "sqs:*",
+        "apigateway:*",
+        "cloudtrail:*",
+        "cloudwatch:*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "IAMRoleManagement",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:GetRole",
+        "iam:UpdateRole",
+        "iam:UpdateAssumeRolePolicy",
+        "iam:TagRole",
+        "iam:UntagRole",
+        "iam:PutRolePolicy",
+        "iam:GetRolePolicy",
+        "iam:DeleteRolePolicy",
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy",
+        "iam:ListRolePolicies",
+        "iam:ListAttachedRolePolicies"
+      ],
+      "Resource": "arn:aws:iam::143941265181:role/acme-health-intake-lambda-*"
+    },
+    {
+      "Sid": "IAMPolicyReadAccess",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetPolicy",
+        "iam:GetPolicyVersion",
+        "iam:ListPolicyVersions",
+        "iam:ListPolicies",
+        "iam:ListRoles",
+        "iam:ListInstanceProfiles"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "LambdaExecutionRolePassRole",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::143941265181:role/acme-health-intake-lambda-*",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "lambda.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "EvidenceVaultUpload",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:AbortMultipartUpload",
+        "s3:ListBucket"
+      ],
+      "Resource": [
+        "arn:aws:s3:::cgep-lab-grc-evidence-vault-b0851804",
+        "arn:aws:s3:::cgep-lab-grc-evidence-vault-b0851804/runs/*"
+      ]
+    }
+  ]
+}
