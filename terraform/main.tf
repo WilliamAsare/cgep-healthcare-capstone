@@ -370,8 +370,6 @@ resource "aws_lambda_function" "intake" {
   source_code_hash = data.archive_file.handler.output_base64sha256
   timeout          = 10
 
-  # GAP-06: Limit concurrent executions to protect downstream services.
-  reserved_concurrent_executions = 5
 
   # GAP-06: Send failed asynchronous invocations to SQS.
   dead_letter_config {
