@@ -14,6 +14,18 @@ has_reserved_concurrency(r) if {
     r.change.after.reserved_concurrent_executions > 0
 }
 
+has_api_throttling if {
+    some stage in input.resource_changes
+    stage.type == "aws_apigatewayv2_stage"
+    stage.name == "default"
+
+    some settings in object.get(stage.change.after, "default_route_settings", [])
+    settings.throttling_rate_limit > 0
+    settings.throttling_rate_limit <= 50
+    settings.throttling_burst_limit > 0
+    settings.throttling_burst_limit <= 100
+}
+
 has_dlq(r) if {
     some config in object.get(r.change.after, "dead_letter_config", [])
     is_string(config.target_arn)
@@ -39,7 +51,8 @@ deny contains msg if {
     r.type == "aws_lambda_function"
     r.name == "intake"
     not has_reserved_concurrency(r)
-    msg := "GAP-06: Lambda intake must have reserved concurrency greater than zero."
+    not has_api_throttling
+    msg := "GAP-06: Lambda intake requires reserved concurrency or API Gateway throttling (maximum 50 requests/second and burst 100)."
 }
 
 deny contains msg if {
