@@ -521,7 +521,7 @@
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a017",
                 "control-id": "hipaa-164.312-c--1",
-                "description": "Compliance evidence is written to an S3 Object Lock vault (versioned, encrypted, public access blocked) whose default retention, 365 days in GOVERNANCE mode, is set by Terraform. The vault policy denies non-TLS access and bucket deletion. Each pipeline run reads the retention on every uploaded object and fails if it is missing or shorter than the configured period.",
+                "description": "Compliance evidence is written to an S3 Object Lock vault (versioned, public access blocked) that encrypts new objects with a dedicated customer-managed KMS key (rotation on, 30-day deletion window, prevent_destroy) and whose default retention, 365 days in GOVERNANCE mode, is set by Terraform. The vault policy denies non-TLS access and bucket deletion. Each pipeline run reads the retention and encryption of every uploaded object and fails if the lock is missing or short, or if the object is not SSE-KMS.",
                 "props": [
                   {
                     "name": "gap-id",
@@ -541,6 +541,16 @@
                   {
                     "name": "terraform-address",
                     "value": "aws_s3_bucket_object_lock_configuration.evidence_vault",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_s3_bucket_server_side_encryption_configuration.evidence_vault",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_kms_key.evidence",
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
@@ -573,7 +583,7 @@
                     "rel": "reference"
                   }
                 ],
-                "remarks": "The vault bucket was created in Lab 2.5 with Object Lock enabled at creation and is referenced, not recreated, by this Terraform; its bucket policy and default retention are Terraform-managed. Its Object Lock configuration is captured in vault-object-lock.json inside every evidence bundle."
+                "remarks": "The vault bucket was created in Lab 2.5 with Object Lock enabled at creation and is referenced, not recreated, by this Terraform; its bucket policy, default encryption and default retention are Terraform-managed. Objects written before the encryption change keep SSE-S3. Its Object Lock configuration is captured in vault-object-lock.json inside every evidence bundle."
               },
               {
                 "uuid": "9e4a2d17-6c3b-4f80-a5d2-38e1b7c04f93",
