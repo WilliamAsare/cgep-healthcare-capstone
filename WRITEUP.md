@@ -1,124 +1,91 @@
-# Acme Health Healthcare GRC Capstone
+# Acme Health: GRC Engineering Capstone Write-up
 
-## Framework and scope
+## Primary framework
 
-The primary framework selected for this capstone is the **HIPAA Security Rule**.
-The project governs the Acme Health patient intake workload, which processes
-protected health information (PHI). The implementation combines Terraform
-security controls, OPA/Rego policy tests, a GitHub Actions policy and deployment
-pipeline, and OSCAL component documentation.
+The primary framework is the **HIPAA Security Rule** (45 CFR Part 164, Subpart C). The Patient Intake API exists to collect patient information, so every record it stores is PHI, and HIPAA is the obligation Acme Health already has today rather than one it is pursuing for a sale or a pilot. Its technical safeguards (encryption at 164.312(a)(2)(iv), transmission security at 164.312(e)(1), audit controls at 164.312(b), integrity at 164.312(c)) line up one-to-one with the gaps the starter ships with, which keeps the policy suite and the OSCAL mapping honest instead of stretched. SOC 2 Type II would have suited the continuous-evidence story, and CMMC L2 would have mapped neatly to NIST control IDs, but neither is the reason this system needs protecting.
 
-This project demonstrates technical safeguards and evidence collection. It
-does not establish legal HIPAA compliance or replace an organization's risk
-analysis, policies, workforce training, or business associate obligations.
+Scope note: this project implements and evidences technical safeguards. It is not a legal HIPAA compliance determination and does not cover the administrative pieces a real program needs (risk analysis, workforce training, BAAs).
 
-## Architecture and control implementation
+## Control coverage
 
-The workload uses API Gateway, Lambda, DynamoDB, S3, KMS, SQS, CloudWatch,
-and CloudTrail in AWS us-east-1.
+All eight starter gaps are closed in Terraform and blocked from coming back by a policy. Two baseline policies (GAP-09, GAP-10) cover the evidence vault and CloudTrail, which the brief requires but `GAPS.md` does not number.
 
-Terraform configures a customer-managed KMS key with automatic rotation and
-uses it for DynamoDB and the patient-upload S3 bucket. The uploads bucket has
-versioning enabled and a bucket policy denying non-TLS requests.
+| Gap | HIPAA control(s) | Closed in Terraform | Enforced by policy |
+|---|---|---|---|
+| GAP-01 S3 uploads not under a CMK | 164.312(a)(2)(iv) | `aws_kms_key.phi` (rotation on), `aws_s3_bucket_server_side_encryption_configuration.uploads` | `gap01_s3_encryption.rego` |
+| GAP-02 DynamoDB on AWS-owned key | 164.312(a)(2)(iv) | `server_side_encryption` on `aws_dynamodb_table.intake` | `gap02_dynamodb_encryption.rego` |
+| GAP-03 No TLS-only bucket policy | 164.312(e)(1) | `aws_s3_bucket_policy.uploads_tls` | `gap03_s3_tls.rego` |
+| GAP-04 No versioning | 164.308(a)(7) | `aws_s3_bucket_versioning.uploads` | `gap04_s3_versioning.rego` |
+| GAP-05 Lambda outside the VPC | 164.312(e)(1) | `vpc_config` into the starter's `aws_subnet.private`, egress-only `aws_security_group.lambda`, gateway endpoints for S3 and DynamoDB | `gap05_lambda_vpc.rego` |
+| GAP-06 No concurrency limit, DLQ, X-Ray | 164.308(a)(1)(ii)(D), 164.308(a)(7) | `aws_sqs_queue.lambda_dlq`, `tracing_config { mode = "Active" }`, API throttling. **Reserved concurrency not set** (see trade-offs) | `gap06_lambda_resilience.rego` |
+| GAP-07 `dynamodb:*` and `s3:*` | 164.312(a)(1), 164.308(a)(4) | `data.aws_iam_policy_document.lambda_inline` with four exact actions | `gap07_iam_least_privilege.rego` |
+| GAP-08 No access logging or throttling | 164.312(b) | `access_log_settings` to `aws_cloudwatch_log_group.api_access` (90 days), 50 rps / burst 100. **No WAF** | `gap08_apigateway_logging_throttling.rego` |
+| GAP-09 (baseline) Evidence vault | 164.312(c)(1), 164.316(b)(2)(i) | `aws_s3_bucket_policy.evidence_vault` (TLS only, no bucket deletion) on the Lab 2.5 Object Lock vault | `gap09_evidence_vault.rego` |
+| GAP-10 (baseline) CloudTrail | 164.312(b), 164.312(c)(2) | `aws_cloudtrail.management`: multi-region, log file validation, all management events, dedicated `aws_s3_bucket.cloudtrail` | `gap10_cloudtrail.rego` |
 
-The Lambda function runs in private subnets, uses a restricted security group,
-and has scoped application permissions for DynamoDB, S3, KMS, and SQS. An SQS
-dead-letter queue and active X-Ray tracing provide additional operational
-safeguards. API Gateway uses IAM authorization, access logging, and request
-throttling. CloudTrail records multi-region management events and validates
-log files.
+Every policy has a metadata block (framework, control IDs, severity, remediation), its own `_test.rego` with passing and failing fixtures, and a deny message that starts with the gap and the control, for example `GAP-01 [HIPAA 164.312(a)(2)(iv)]: ... Fix: ...`. A developer reading a red PR sees what broke, which safeguard it maps to, and what to change.
 
-The evidence vault is an existing S3 bucket configured with versioning,
-Object Lock governance retention, encryption, public-access blocking, and
-transport-security enforcement. The pipeline uses GitHub OIDC and separate
-planning and production roles. It generates a Terraform plan, runs policy
-checks, applies the reviewed plan through the production environment, signs
-evidence with Cosign keyless signing, and uploads evidence to S3.
+`policies/tests/regression_test.rego` runs the whole suite against two first-time plans: the unmodified starter (all eight gaps must fire) and this repo (nothing may fire). It also re-introduces GAP-01 and a wildcard action into this repo's configuration and checks that exactly that gap fires.
 
-## Policy coverage
+## Design decisions
 
-The repository contains ten HIPAA-focused Rego policy modules and
-corresponding test modules:
+**Close in Terraform and enforce in policy, for every gap.** I closed all eight in code, because a policy that only blocks future regressions leaves today's deployment exposed. Each one also has a policy, because the closing code is a single deleted block away from reopening. The one place I leaned on policy alone is the compensating control in GAP-06: the gate accepts either reserved concurrency or API throttling at or below 50 rps, and it rejects looser throttling.
 
-- GAP-01: S3 customer-managed encryption.
-- GAP-02: DynamoDB customer-managed encryption.
-- GAP-03: S3 TLS enforcement.
-- GAP-04: S3 versioning.
-- GAP-05: Lambda VPC placement.
-- GAP-06: Lambda resilience safeguards.
-- GAP-07: Lambda IAM permissions.
-- GAP-08: API Gateway logging and throttling.
-- GAP-09: Evidence vault protections.
-- GAP-10: CloudTrail configuration.
+**Policies read the plan's configuration, not just planned values.** On a first apply, generated names and ARNs are unknown, so a policy that only reads `change.after` can miss things or flag things that are fine. Each policy checks the planned values first and falls back to the static configuration block. For GAP-07 that was not enough: an inline `jsonencode()` policy that references unknown ARNs renders as unknown, so a wildcard would slip through on a fresh plan. I moved the Lambda policy to `aws_iam_policy_document` (whose `actions` stay readable in the configuration), and the policy fails closed with a "cannot be verified" message if it ever sees an unreadable policy again.
 
-OPA unit tests and Conftest plan checks are integrated into CI. A compliant
-Terraform fixture passes the policy gate. A separate pull request deliberately
-removes the S3 customer-managed encryption configuration; the policy gate
-rejects that plan. The successful documentation pull request was merged, and
-the intentionally non-compliant policy-gate pull request was closed without
-merging.
+**One CMK for PHI.** A single key with automatic rotation protects both PHI stores. Separate keys per store would give finer revocation, but for one workload with one data owner it would double the key-policy surface for little benefit.
 
-## Design decisions and trade-offs
+**Region: us-east-1.** No data-residency constraint applies to a US telehealth company, and it is where the state bucket and the Lab 2.5 vault already live.
 
-The pipeline uses GitHub OIDC rather than long-lived AWS access keys.
-The plan and production roles separate read-oriented planning from deployment.
-Cosign keyless signing binds evidence to the GitHub Actions OIDC identity.
-SHA-256 checksums support integrity verification, while S3 Object Lock provides
-retention protection.
+**Object Lock: GOVERNANCE mode.** COMPLIANCE mode is the stronger chain-of-custody claim, since not even root can shorten it. For a 30-day sandbox project it also means evidence I can never clean up if I get the retention period wrong. GOVERNANCE still blocks normal deletes and overwrites of locked versions; bypassing it takes an explicit `s3:BypassGovernanceRetention` permission plus a bypass header on the request. The plan role does not have that permission. The production role does today, through its `s3:*` grant, which is one more reason it is first on the scoping list below. In production I would use COMPLIANCE with six-year retention to match 164.316(b)(2)(i).
 
-The evidence vault is reused rather than replaced. CloudTrail currently writes
-to the evidence vault under a dedicated prefix. The course brief calls for a
-dedicated CloudTrail bucket, so this remains a design deviation.
+**Apply after a manual approval, post-merge.** The apply job runs in the `production` GitHub environment, which requires approval. The gate decides whether apply can happen; a human decides when. With one engineer and a PHI workload, I would rather add a click than give a merge button direct deploy rights. The apply job runs the exact `tfplan` file that passed the gate, so what was approved is what was applied.
 
-The Terraform configuration currently creates a VPC and its subnets rather
-than importing and reusing the starter's existing VPC. Lambda is deployed in
-private subnets in this VPC. This is another deviation from the brief and
-should be corrected in a future revision.
+**Two OIDC roles, no stored keys.** A read-only plan role (trusted for `main` and for pull requests) and a production role (trusted only for the `production` environment). A PR from a branch can plan but can never apply.
 
-Lambda reserved concurrency is not configured. The AWS account concurrency
-quota prevented setting a reserved allocation while preserving the account's
-minimum unreserved concurrency. API Gateway throttling is enabled as a
-compensating control, but it is not equivalent to reserved concurrency.
-The policy and OSCAL documentation must not represent reserved concurrency
-as deployed.
+**Single AWS account.** Acceptable for 30 days and noted as the first production change. A separate evidence account means a compromise of the workload account cannot touch the evidence.
 
-The GitHub production environment provides an approval boundary before
-deployment. The pipeline retains separate pull-request policy validation and
-main-branch deployment behavior.
+**Dedicated CloudTrail bucket.** The trail originally wrote under a prefix in the evidence vault. I moved it to its own versioned, TLS-only bucket so audit logs and pipeline evidence get separate access policies and retention decisions. It uses SSE-S3 rather than the PHI key, since CloudTrail writing to a KMS-encrypted bucket needs a key-policy grant I did not want to add to the PHI key. Integrity comes from log file validation.
 
-## Remaining limitations
+**The starter VPC is reused.** `aws_vpc.main` and its subnets are the starter's own resources. The Lambda moved into the existing private subnets. Gateway endpoints for S3 and DynamoDB and interface endpoints for CloudWatch Logs and X-Ray let it work without a NAT gateway.
 
-- Reuse the starter VPC rather than creating a second VPC.
-- Move CloudTrail delivery to a dedicated log bucket.
-- Configure Lambda reserved concurrency when account quota permits.
-- Review and further scope deployment-role permissions.
-- Validate the OSCAL component and profile using the course-required
-  OSCAL/Trestle tooling.
-- Confirm Object Lock retention on the final uploaded evidence bundle itself.
-- Confirm the starter's documented `make test` workflow independently.
+**SigV4 on the API.** The intake route requires `AWS_IAM` authorization, which goes beyond the eight gaps; an unauthenticated PHI endpoint is hard to defend under 164.312(a)(1). `make test` signs its request with `curl --aws-sigv4`.
 
-## What I would complete with another sprint
+## How the pipeline produces evidence
 
-I would align the Terraform configuration to the starter VPC, separate the
-CloudTrail log destination from the evidence vault, and complete a formal
-least-privilege review of the GitHub production role. I would also add
-automated OSCAL validation and evidence-retention verification to CI.
+One workflow, `.github/workflows/grc-gate.yml`:
 
-## Verification
+1. **Plan.** `terraform plan` of the real code with the read-only role, then `terraform show -json`. On a pull request this plans the PR's own changes.
+2. **Policy check.** `opa test` (unit and regression), trestle OSCAL validation, then Conftest against the plan JSON. Any deny fails the job, the results go to the job summary with control IDs, and branch protection blocks the merge.
+3. **Apply.** On `main` only, after `production` approval, `terraform apply` of the saved plan.
+4. **Sign.** The job builds `evidence-bundle.tar.gz` (plan JSON, plan summary, Conftest results, OPA test output, OSCAL validation, apply log, the vault's Object Lock configuration, a receipt, and a SHA-256 manifest), signs it with `cosign sign-blob` using GitHub OIDC (keyless, logged in Rekor), and verifies its own signature.
+5. **Upload.** The bundle, Sigstore bundle, digest and receipt go to `s3://cgep-lab-grc-evidence-vault-b0851804/runs/<run-id>/`. A final step reads `get-object-retention` on each object and fails the run if Object Lock retention is missing.
 
-The repository's GitHub Actions workflow runs Terraform formatting and
-validation, OPA tests, Conftest policy checks, Terraform planning and apply,
-Cosign signing, and evidence upload. The successful workflow run and the
-deliberately failing policy-gate pull request provide CI evidence.
+Run `48468019786` on `main` (commit `26d9ed7`) went through all five stages and is the evidence run the OSCAL component links to. `scripts/verify-evidence.sh latest` checks the newest run.
 
-For local verification, run:
+Gate decisions in PR history:
 
-```bash
-opa test policies/ -v
-conftest test terraform/fixtures/gap01-compliant-plan.json -p policies --all-namespaces
-terraform -chdir=terraform fmt -check -recursive
-terraform -chdir=terraform validate
-```
+- **Passed and merged:** #1 (documentation) and the close-out PR that adds this write-up, which ran a real plan through the gate.
+- **Blocked:** #2 removed the SSE-KMS block from a hand-built plan fixture, before the PR job planned real Terraform. A follow-up red PR removes `aws_s3_bucket_server_side_encryption_configuration.uploads` from `terraform/main.tf` itself, and the gate fails on `GAP-01 [HIPAA 164.312(a)(2)(iv)]`. That PR is closed without merging.
 
-The final evidence bundle should be downloaded from the S3 run prefix and
-verified using its SHA-256 manifest and Cosign certificate identity.
+## Trade-offs
+
+- **API throttling stands in for reserved concurrency.** The sandbox account's Lambda concurrency quota leaves no room for a reservation without dropping below AWS's unreserved minimum. Throttling bounds load at the front door but does not stop other functions in the account from starving this one. OSCAL marks 164.308(a)(1)(ii)(D) as `partial` for this reason.
+- **The evidence vault is referenced, not created, by this Terraform.** Object Lock has to be enabled when a bucket is created, and the Lab 2.5 vault already had it. Terraform manages its bucket policy; the pipeline checks Object Lock and per-object retention on every run instead of trusting configuration drift not to happen.
+- **The production role is still broad.** It has service-level wildcards (`ec2:*`, `s3:*`, ...) on `*` so Terraform can manage the stack. Separating plan from apply and gating apply behind approval limits who can use it, but the permissions themselves need scoping.
+- **GOVERNANCE retention is not a six-year retention.** Fine for proving the mechanism; not what HIPAA documentation retention expects.
+
+## What I would do with another sprint
+
+1. Request a Lambda concurrency quota increase and set `reserved_concurrent_executions`, then tighten GAP-06 to require it.
+2. Move the evidence vault to its own account in COMPLIANCE mode with six-year retention, with cross-account write-only access for the production role.
+3. Scope the production role to the resource ARNs in this stack, using CloudTrail data from a few applies to build the list.
+4. Add an explicit key policy to the PHI CMK and encrypt CloudTrail logs with a separate audit key.
+5. Run the gate on a schedule against a `terraform plan -refresh-only` to catch console drift between merges.
+
+## What I didn't get to
+
+- **WAF** on the API (part of GAP-08). An HTTP API cannot attach WAF directly, so this means moving to a REST API or putting CloudFront in front. Logging and throttling are in place.
+- **Lambda reserved concurrency** (part of GAP-06), as above.
+- **Six-year evidence retention and a separate evidence account.**
+- **Customer-managed KMS on CloudTrail logs.**

@@ -1,0 +1,201 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.17.2",
+  "resource_changes": [
+    {
+      "address": "aws_s3_bucket.uploads",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "uploads",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "force_destroy": false
+        },
+        "after_unknown": {
+          "bucket": true,
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_dynamodb_table.intake",
+      "mode": "managed",
+      "type": "aws_dynamodb_table",
+      "name": "intake",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "billing_mode": "PAY_PER_REQUEST",
+          "hash_key": "submission_id"
+        },
+        "after_unknown": {
+          "name": true,
+          "server_side_encryption": true
+        }
+      }
+    },
+    {
+      "address": "aws_iam_role_policy.lambda_inline",
+      "mode": "managed",
+      "type": "aws_iam_role_policy",
+      "name": "lambda_inline",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "intake-data-access"
+        },
+        "after_unknown": {
+          "policy": true,
+          "role": true
+        }
+      }
+    },
+    {
+      "address": "aws_lambda_function.intake",
+      "mode": "managed",
+      "type": "aws_lambda_function",
+      "name": "intake",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "handler": "handler.handler",
+          "runtime": "python3.12",
+          "timeout": 10,
+          "reserved_concurrent_executions": -1,
+          "vpc_config": [],
+          "dead_letter_config": []
+        },
+        "after_unknown": {
+          "function_name": true,
+          "tracing_config": true
+        }
+      }
+    },
+    {
+      "address": "aws_apigatewayv2_stage.default",
+      "mode": "managed",
+      "type": "aws_apigatewayv2_stage",
+      "name": "default",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "$default",
+          "auto_deploy": true,
+          "access_log_settings": [],
+          "default_route_settings": []
+        },
+        "after_unknown": {
+          "api_id": true
+        }
+      }
+    }
+  ],
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_s3_bucket.uploads",
+          "mode": "managed",
+          "type": "aws_s3_bucket",
+          "name": "uploads",
+          "provider_config_key": "aws",
+          "expressions": {
+            "bucket": {
+              "references": [
+                "local.name_prefix",
+                "local.suffix"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_dynamodb_table.intake",
+          "mode": "managed",
+          "type": "aws_dynamodb_table",
+          "name": "intake",
+          "provider_config_key": "aws",
+          "expressions": {
+            "billing_mode": {
+              "constant_value": "PAY_PER_REQUEST"
+            },
+            "hash_key": {
+              "constant_value": "submission_id"
+            }
+          }
+        },
+        {
+          "address": "aws_iam_role_policy.lambda_inline",
+          "mode": "managed",
+          "type": "aws_iam_role_policy",
+          "name": "lambda_inline",
+          "provider_config_key": "aws",
+          "expressions": {
+            "name": {
+              "constant_value": "intake-data-access"
+            },
+            "role": {
+              "references": [
+                "aws_iam_role.lambda.id",
+                "aws_iam_role.lambda"
+              ]
+            },
+            "policy": {
+              "references": [
+                "aws_dynamodb_table.intake.arn",
+                "aws_dynamodb_table.intake",
+                "aws_s3_bucket.uploads.arn",
+                "aws_s3_bucket.uploads"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_lambda_function.intake",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "intake",
+          "provider_config_key": "aws",
+          "expressions": {
+            "handler": {
+              "constant_value": "handler.handler"
+            },
+            "runtime": {
+              "constant_value": "python3.12"
+            }
+          }
+        },
+        {
+          "address": "aws_apigatewayv2_stage.default",
+          "mode": "managed",
+          "type": "aws_apigatewayv2_stage",
+          "name": "default",
+          "provider_config_key": "aws",
+          "expressions": {
+            "name": {
+              "constant_value": "$default"
+            },
+            "auto_deploy": {
+              "constant_value": true
+            }
+          }
+        }
+      ]
+    }
+  }
+}

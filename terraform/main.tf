@@ -224,15 +224,9 @@ resource "aws_dynamodb_table" "intake" {
 
 ######################################################################
 # S3 — uploads bucket.
-# GAP-01: relies on AWS-managed SSE-S3 (default since 2023) instead of
-#         SSE-KMS with a customer CMK. PHI keys are not under customer
-#         custody.
-# GAP-03: no bucket policy denying non-TLS requests
-#         (aws:SecureTransport).
-# GAP-04: no versioning. PHI overwrites are unrecoverable.
-#
-# Note: AWS now defaults new buckets to SSE-S3 + full public access block.
-# The "gaps" here are real residual gaps once those defaults are in place.
+# GAP-01 REMEDIATED: SSE-KMS with the customer-managed key (below).
+# GAP-03 REMEDIATED: TLS-only bucket policy (end of file).
+# GAP-04 REMEDIATED: versioning enabled (below).
 ######################################################################
 
 
@@ -269,9 +263,10 @@ resource "aws_s3_bucket_versioning" "uploads" {
 
 ######################################################################
 # Lambda — the intake handler.
-# GAP-05 REMEDIATED: Lambda runs in private VPC subnets.
-# GAP-06: no reserved concurrency, no DLQ, no X-Ray.
-# GAP-07: IAM role has dynamodb:* and s3:* on the resources (over-broad).
+# GAP-05 REMEDIATED: Lambda runs in the starter VPC's private subnets.
+# GAP-06 PARTIAL: DLQ and active X-Ray; API throttling stands in for
+#         reserved concurrency (account quota), see WRITEUP.md.
+# GAP-07 REMEDIATED: four exact actions, no wildcards.
 ######################################################################
 
 data "archive_file" "handler" {
@@ -320,43 +315,48 @@ resource "aws_sqs_queue" "lambda_dlq" {
 }
 
 # GAP-07: Least-privilege access to the workload resources.
-resource "aws_iam_role_policy" "lambda_inline" {
-  name = "intake-least-privilege"
-  role = aws_iam_role.lambda.id
+# Written as a policy document (not jsonencode) so the action list stays
+# statically readable in the plan's configuration block. That lets the
+# GAP-07 Rego policy verify it even on a first-time plan, when resource
+# ARNs are still unknown.
+data "aws_iam_policy_document" "lambda_inline" {
+  statement {
+    sid       = "WriteIntakeRecords"
+    effect    = "Allow"
+    actions   = ["dynamodb:PutItem"]
+    resources = [aws_dynamodb_table.intake.arn]
+  }
 
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid      = "WriteIntakeRecords"
-        Effect   = "Allow"
-        Action   = ["dynamodb:PutItem"]
-        Resource = aws_dynamodb_table.intake.arn
-      },
-      {
-        Sid      = "UploadPatientAttachments"
-        Effect   = "Allow"
-        Action   = ["s3:PutObject"]
-        Resource = "${aws_s3_bucket.uploads.arn}/*"
-      },
-      {
-        Sid    = "UseCustomerManagedEncryptionKey"
-        Effect = "Allow"
-        Action = [
-          "kms:Decrypt",
-          "kms:GenerateDataKey",
-          "kms:DescribeKey"
-        ]
-        Resource = aws_kms_key.phi.arn
-      },
-      {
-        Sid      = "SendFailedInvocationsToDLQ"
-        Effect   = "Allow"
-        Action   = ["sqs:SendMessage"]
-        Resource = aws_sqs_queue.lambda_dlq.arn
-      }
+  statement {
+    sid       = "UploadPatientAttachments"
+    effect    = "Allow"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.uploads.arn}/*"]
+  }
+
+  statement {
+    sid    = "UseCustomerManagedEncryptionKey"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:GenerateDataKey",
+      "kms:DescribeKey",
     ]
-  })
+    resources = [aws_kms_key.phi.arn]
+  }
+
+  statement {
+    sid       = "SendFailedInvocationsToDLQ"
+    effect    = "Allow"
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.lambda_dlq.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "lambda_inline" {
+  name   = "intake-least-privilege"
+  role   = aws_iam_role.lambda.id
+  policy = data.aws_iam_policy_document.lambda_inline.json
 }
 
 

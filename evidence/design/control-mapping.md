@@ -18,12 +18,13 @@ SOC 2 and CMMC mappings may be included as secondary references.
 | GAP-03 | S3 bucket does not deny non-TLS requests | 164.312(e)(1) | Bucket policy enforcing aws:SecureTransport |
 | GAP-04 | S3 bucket has no versioning | 164.308(a)(7) | Enable bucket versioning |
 | GAP-05 | Lambda is not deployed inside the VPC | 164.312(e)(1) | Configure Lambda VPC attachment and security group |
-| GAP-06 | Lambda lacks concurrency limits, DLQ, and X-Ray | 164.308(a)(1) | Add operational safeguards and monitoring |
-| GAP-07 | Lambda IAM policy grants excessive permissions | 164.312(a)(1) | Apply least-privilege IAM permissions |
+| GAP-06 | Lambda lacks concurrency limits, DLQ, and X-Ray | 164.308(a)(1)(ii)(D), 164.308(a)(7) | Add operational safeguards and monitoring |
+| GAP-07 | Lambda IAM policy grants excessive permissions | 164.312(a)(1), 164.308(a)(4) | Apply least-privilege IAM permissions |
 | GAP-08 | API Gateway lacks access logging and request throttling | 164.312(b) | Enable access logging and throttling |
 
 Note: GAP-06 is mapped to the HIPAA Security Management Process at
-164.308(a)(1), particularly its system activity review objective.
+164.308(a)(1)(ii)(D), information system activity review, with the DLQ
+supporting the contingency plan at 164.308(a)(7).
 This is a supporting mapping, not a claim that HIPAA explicitly requires
 each individual Lambda feature.
 

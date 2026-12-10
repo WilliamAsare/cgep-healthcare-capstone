@@ -1,87 +1,52 @@
-package compliance.hipaa.gap09
-
-import rego.v1
-
 # METADATA
-# title: GAP-09 - Evidence vault protection
+# title: GAP-09 (baseline) Evidence vault bucket policy
+# description: >
+#   Baseline control added beyond the starter's eight gaps. The evidence
+#   vault must refuse non-TLS access and block bucket deletion, so pipeline
+#   evidence cannot be read in clear text or removed wholesale.
 # custom:
-#   framework: hipaa
+#   framework: HIPAA Security Rule
 #   controls:
 #     - "164.312(c)(1)"
+#     - "164.316(b)(2)(i)"
 #   severity: high
+#   remediation: >
+#     Keep DenyInsecureTransport and DenyBucketDeletion statements in
+#     data.aws_iam_policy_document.evidence_vault.
+package compliance.hipaa.gap09
 
-policy_statements(r) := statements if {
-    raw := r.change.after.policy
-    parsed := json.unmarshal(raw)
-    statements := object.get(parsed, "Statement", [])
+import data.compliance.lib.plan
+import rego.v1
+
+msg_tls := "GAP-09 [HIPAA 164.312(c)(1)]: Evidence vault bucket policy must deny non-TLS requests. Fix: keep the DenyInsecureTransport statement."
+
+msg_delete := "GAP-09 [HIPAA 164.316(b)(2)(i)]: Evidence vault bucket policy must deny s3:DeleteBucket. Fix: keep the DenyBucketDeletion statement."
+
+vault_policies := [r.change.after.policy |
+	some r in plan.changes("aws_s3_bucket_policy", "evidence_vault")
+	is_string(r.change.after.policy)
+]
+
+has_tls_deny(policy) if {
+	some s in plan.json_statements(policy)
+	s.Effect == "Deny"
+	"s3:*" in plan.as_list(s.Action)
+	"false" in plan.as_list(s.Condition.Bool["aws:SecureTransport"])
 }
 
-has_action(s, expected) if {
-    action := object.get(s, "Action", null)
-    is_string(action)
-    action == expected
+has_delete_deny(policy) if {
+	some s in plan.json_statements(policy)
+	s.Effect == "Deny"
+	some action in plan.as_list(s.Action)
+	action in {"s3:DeleteBucket", "s3:*"}
 }
 
-has_action(s, expected) if {
-    action := object.get(s, "Action", [])
-    is_array(action)
-    expected in action
+deny contains msg_tls if {
+	some policy in vault_policies
+	not has_tls_deny(policy)
 }
 
-has_secure_transport_deny(s) if {
-    condition := object.get(s, "Condition", {})
-    bool_conditions := object.get(condition, "Bool", {})
-    secure_transport := object.get(bool_conditions, "aws:SecureTransport", null)
-    secure_transport == "false"
-}
-
-has_secure_transport_deny(s) if {
-    condition := object.get(s, "Condition", {})
-    bool_conditions := object.get(condition, "Bool", {})
-    secure_transport := object.get(bool_conditions, "aws:SecureTransport", [])
-    is_array(secure_transport)
-    "false" in secure_transport
-}
-
-has_cloudtrail_principal(s) if {
-    principal := object.get(s, "Principal", {})
-    service := object.get(principal, "Service", null)
-    service == "cloudtrail.amazonaws.com"
-}
-
-has_cloudtrail_principal(s) if {
-    principal := object.get(s, "Principal", {})
-    service := object.get(principal, "Service", [])
-    is_array(service)
-    "cloudtrail.amazonaws.com" in service
-}
-
-has_tls_deny(r) if {
-    some s in policy_statements(r)
-    object.get(s, "Effect", "") == "Deny"
-    has_action(s, "s3:*")
-    has_secure_transport_deny(s)
-}
-
-has_cloudtrail_delivery(r) if {
-    some s in policy_statements(r)
-    object.get(s, "Effect", "") == "Allow"
-    has_cloudtrail_principal(s)
-    has_action(s, "s3:PutObject")
-}
-
-deny contains msg if {
-    some r in input.resource_changes
-    r.type == "aws_s3_bucket_policy"
-    r.name == "evidence_vault"
-    not has_tls_deny(r)
-    msg := "GAP-09: Evidence vault bucket policy must deny non-TLS requests."
-}
-
-deny contains msg if {
-    some r in input.resource_changes
-    r.type == "aws_s3_bucket_policy"
-    r.name == "evidence_vault"
-    not has_cloudtrail_delivery(r)
-    msg := "GAP-09: Evidence vault must allow CloudTrail log delivery."
+deny contains msg_delete if {
+	some policy in vault_policies
+	not has_delete_deny(policy)
 }

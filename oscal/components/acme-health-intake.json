@@ -2,9 +2,9 @@
   "component-definition": {
     "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a001",
     "metadata": {
-      "title": "Acme Health Patient Intake API - GRC Component Definition",
-      "last-modified": "2026-12-08T00:00:00Z",
-      "version": "1.0.0",
+      "title": "Acme Health Patient Intake API - HIPAA Security Rule Component Definition",
+      "last-modified": "2026-12-10T00:00:00Z",
+      "version": "1.1.0",
       "oscal-version": "1.1.2",
       "roles": [
         {
@@ -13,7 +13,7 @@
         },
         {
           "id": "security-engineer",
-          "title": "Security Engineer"
+          "title": "GRC Engineer"
         }
       ],
       "parties": [
@@ -28,150 +28,690 @@
       {
         "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a003",
         "type": "software",
-        "title": "Acme Health Patient Intake API",
-        "description": "A fictional patient intake workload using Amazon API Gateway, AWS Lambda, Amazon DynamoDB, Amazon S3, AWS KMS, Amazon SQS, Amazon CloudWatch, and AWS CloudTrail. The workload processes protected health information. Authentication and authorization at the API layer are outside the scope of the starter workload.",
-        "purpose": "Receive patient intake submissions and optionally store attachments while applying documented security and audit controls.",
+        "title": "Acme Health Patient Intake API (governed)",
+        "description": "The cgep-app-starter Patient Intake API (API Gateway HTTP API, Lambda, DynamoDB, S3 in the starter VPC) plus the GRC baseline wrapped around it: a customer-managed KMS key, hardening overrides for the eight starter gaps, a dedicated CloudTrail trail and bucket, and a signed-evidence pipeline writing to an Object Lock vault. Deployed with Terraform in us-east-1.",
+        "purpose": "Receive patient intake submissions containing PHI and store attachments, with HIPAA Security Rule technical safeguards enforced in code and verified on every change.",
         "props": [
           {
             "name": "primary-framework",
-            "value": "HIPAA Security Rule"
+            "value": "HIPAA Security Rule",
+            "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
           },
           {
             "name": "data-classification",
-            "value": "PHI"
+            "value": "PHI",
+            "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
           },
           {
             "name": "deployment-region",
-            "value": "us-east-1"
+            "value": "us-east-1",
+            "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+          },
+          {
+            "name": "source-repository",
+            "value": "https://github.com/WilliamAsare/cgep-healthcare-capstone",
+            "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
           }
         ],
         "responsible-roles": [
           {
-            "role-id": "system-owner"
+            "role-id": "system-owner",
+            "party-uuids": [
+              "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a002"
+            ]
           },
           {
-            "role-id": "security-engineer"
+            "role-id": "security-engineer",
+            "party-uuids": [
+              "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a002"
+            ]
           }
         ],
         "control-implementations": [
           {
             "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a004",
             "source": "../catalogs/hipaa-security-rule.json",
-            "description": "Documented implementation mappings for the selected HIPAA Security Rule requirements. These mappings describe the capstone implementation and do not constitute a legal compliance determination.",
+            "description": "HIPAA Security Rule (45 CFR Part 164 Subpart C) technical and administrative safeguards implemented by this component. These statements describe the capstone system; they are not a legal HIPAA compliance determination.",
+            "props": [
+              {
+                "name": "framework",
+                "value": "HIPAA Security Rule",
+                "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+              },
+              {
+                "name": "profile",
+                "value": "../profiles/acme-health-hipaa-profile.json",
+                "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+              }
+            ],
             "implemented-requirements": [
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a011",
                 "control-id": "hipaa-164.312-a--2--iv",
-                "description": "Customer-managed AWS KMS encryption is configured for the patient intake S3 uploads bucket and DynamoDB table.",
+                "description": "PHI at rest is encrypted under a customer-managed KMS key with annual automatic rotation. The uploads bucket uses SSE-KMS with that key (bucket keys enabled) and the DynamoDB submissions table uses it for server-side encryption.",
                 "props": [
                   {
                     "name": "gap-id",
-                    "value": "GAP-01, GAP-02"
+                    "value": "GAP-01",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
-                    "name": "evidence",
-                    "value": "Terraform KMS key, S3 SSE-KMS configuration, and DynamoDB encryption configuration"
+                    "name": "gap-id",
+                    "value": "GAP-02",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_kms_key.phi",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_kms_alias.phi",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_s3_bucket_server_side_encryption_configuration.uploads",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_dynamodb_table.intake",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap01",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap02",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "implementation-status",
+                    "value": "implemented",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  }
+                ],
+                "links": [
+                  {
+                    "href": "#3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+                    "rel": "reference"
                   }
                 ]
               },
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a012",
                 "control-id": "hipaa-164.312-e--1",
-                "description": "The uploads bucket denies insecure transport. The Lambda function is attached to private VPC subnets and a security group.",
+                "description": "The uploads bucket policy denies every S3 action made without TLS. The intake Lambda runs in the starter VPC's private subnets with an egress-only HTTPS security group and reaches DynamoDB and S3 through gateway endpoints, so PHI does not leave the AWS network path.",
                 "props": [
                   {
                     "name": "gap-id",
-                    "value": "GAP-03, GAP-05"
+                    "value": "GAP-03",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
-                    "name": "evidence",
-                    "value": "Terraform S3 TLS bucket policy, VPC, subnet, and Lambda network configuration"
+                    "name": "gap-id",
+                    "value": "GAP-05",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_s3_bucket_policy.uploads_tls",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "data.aws_iam_policy_document.uploads_tls",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_lambda_function.intake",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_subnet.private",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_security_group.lambda",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_vpc_endpoint.dynamodb",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_vpc_endpoint.s3",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap03",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap05",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "implementation-status",
+                    "value": "implemented",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  }
+                ],
+                "links": [
+                  {
+                    "href": "#3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+                    "rel": "reference"
                   }
                 ]
               },
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a013",
                 "control-id": "hipaa-164.308-a--7",
-                "description": "S3 versioning is enabled for the patient intake uploads bucket to support recovery of prior object versions.",
+                "description": "Uploads bucket versioning keeps prior object versions so overwritten or deleted PHI can be restored. Failed asynchronous invocations of the intake Lambda are retained for 14 days in an SQS dead-letter queue for replay.",
                 "props": [
                   {
                     "name": "gap-id",
-                    "value": "GAP-04"
+                    "value": "GAP-04",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
-                    "name": "evidence",
-                    "value": "Terraform S3 bucket versioning configuration"
+                    "name": "gap-id",
+                    "value": "GAP-06",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_s3_bucket_versioning.uploads",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_sqs_queue.lambda_dlq",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_lambda_function.intake",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap04",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap06",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "implementation-status",
+                    "value": "implemented",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  }
+                ],
+                "links": [
+                  {
+                    "href": "#3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+                    "rel": "reference"
                   }
                 ]
               },
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a014",
-                "control-id": "hipaa-164.308-a--1",
-                "description": "An SQS dead-letter queue and active X-Ray tracing provide supporting operational safeguards. Lambda reserved concurrency is not configured because of the AWS account concurrency quota; API Gateway throttling is configured as a compensating control.",
+                "control-id": "hipaa-164.308-a--1--ii--d",
+                "description": "Active X-Ray tracing records every intake Lambda invocation for activity review. API Gateway throttling (50 rps, burst 100) bounds load on the PHI path.",
                 "props": [
                   {
                     "name": "gap-id",
-                    "value": "GAP-06"
+                    "value": "GAP-06",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
-                    "name": "implementation-note",
-                    "value": "Reserved concurrency remains an outstanding limitation. API Gateway throttling is not equivalent to Lambda reserved concurrency."
+                    "name": "terraform-address",
+                    "value": "aws_lambda_function.intake",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_iam_role_policy_attachment.lambda_xray",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_apigatewayv2_stage.default",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap06",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "implementation-status",
+                    "value": "partial",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   }
-                ]
+                ],
+                "links": [
+                  {
+                    "href": "#3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+                    "rel": "reference"
+                  }
+                ],
+                "remarks": "Lambda reserved concurrency is not configured: the sandbox account's concurrency quota leaves no room for a reservation. API Gateway throttling is the compensating control and the gate accepts either. This is not equivalent to a reservation and is listed as outstanding in WRITEUP.md."
               },
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a015",
                 "control-id": "hipaa-164.312-a--1",
-                "description": "The Lambda execution role uses scoped permissions for the intake table, uploads bucket, KMS key, and dead-letter queue.",
+                "description": "The intake Lambda role holds only dynamodb:PutItem on the submissions table, s3:PutObject on the uploads bucket, the three KMS actions needed for the PHI key, and sqs:SendMessage on its DLQ. The intake route requires AWS_IAM (SigV4) authorization.",
                 "props": [
                   {
                     "name": "gap-id",
-                    "value": "GAP-07"
+                    "value": "GAP-07",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
-                    "name": "evidence",
-                    "value": "Terraform Lambda inline IAM policy"
+                    "name": "terraform-address",
+                    "value": "aws_iam_role_policy.lambda_inline",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "data.aws_iam_policy_document.lambda_inline",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_iam_role.lambda",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_apigatewayv2_route.intake",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap07",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "implementation-status",
+                    "value": "implemented",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  }
+                ],
+                "links": [
+                  {
+                    "href": "#3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+                    "rel": "reference"
+                  }
+                ]
+              },
+              {
+                "uuid": "2f0c6b8e-7d41-4a59-9e3c-51b8d0a7e612",
+                "control-id": "hipaa-164.308-a--4",
+                "description": "Access grants for the workload role are defined in code as an aws_iam_policy_document and every change is reviewed in a pull request and checked by the GAP-07 policy before apply.",
+                "props": [
+                  {
+                    "name": "gap-id",
+                    "value": "GAP-07",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "data.aws_iam_policy_document.lambda_inline",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_iam_role_policy.lambda_inline",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap07",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "implementation-status",
+                    "value": "implemented",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  }
+                ],
+                "links": [
+                  {
+                    "href": "#3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+                    "rel": "reference"
                   }
                 ]
               },
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a016",
                 "control-id": "hipaa-164.312-b",
-                "description": "API Gateway access logs and throttling are configured. CloudTrail captures read and write management events across AWS regions and validates log files.",
+                "description": "API Gateway writes a JSON access log for every request to a CloudWatch log group retained for 90 days. A multi-region CloudTrail trail records all read and write management events into a dedicated, versioned, TLS-only S3 bucket.",
                 "props": [
                   {
                     "name": "gap-id",
-                    "value": "GAP-08, GAP-10"
+                    "value": "GAP-08",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
-                    "name": "evidence",
-                    "value": "Terraform API Gateway stage, CloudWatch log group, and CloudTrail trail configuration"
+                    "name": "gap-id",
+                    "value": "GAP-10",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_apigatewayv2_stage.default",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_cloudwatch_log_group.api_access",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_cloudtrail.management",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_s3_bucket.cloudtrail",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_s3_bucket_policy.cloudtrail",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap08",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap10",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "implementation-status",
+                    "value": "implemented",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  }
+                ],
+                "links": [
+                  {
+                    "href": "#3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+                    "rel": "reference"
                   }
                 ]
               },
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a017",
                 "control-id": "hipaa-164.312-c--1",
-                "description": "The existing GRC evidence vault has S3 Object Lock with governance-mode default retention, versioning, public access blocking, and a bucket policy enforcing TLS and authorizing CloudTrail delivery.",
+                "description": "Compliance evidence is written to an S3 Object Lock vault (GOVERNANCE mode default retention, versioned, encrypted, public access blocked). The vault policy denies non-TLS access and bucket deletion. Each pipeline run verifies Object Lock retention on the uploaded objects and fails if it is missing.",
                 "props": [
                   {
                     "name": "gap-id",
-                    "value": "GAP-09"
+                    "value": "GAP-09",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
-                    "name": "evidence",
-                    "value": "AWS S3 bucket configuration inspection and Terraform evidence vault bucket policy"
+                    "name": "terraform-address",
+                    "value": "aws_s3_bucket_policy.evidence_vault",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
-                    "name": "implementation-note",
-                    "value": "Object Lock retention is configured on the existing bucket in AWS and is not recreated by the workload Terraform configuration."
+                    "name": "terraform-address",
+                    "value": "data.aws_iam_policy_document.evidence_vault",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "arn:aws:s3:::cgep-lab-grc-evidence-vault-b0851804",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap09",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "implementation-status",
+                    "value": "implemented",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  }
+                ],
+                "links": [
+                  {
+                    "href": "#3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+                    "rel": "reference"
+                  }
+                ],
+                "remarks": "The vault bucket was created in Lab 2.5 with Object Lock enabled at creation and is referenced, not recreated, by this Terraform. Its Object Lock configuration is captured in vault-object-lock.json inside every evidence bundle."
+              },
+              {
+                "uuid": "9e4a2d17-6c3b-4f80-a5d2-38e1b7c04f93",
+                "control-id": "hipaa-164.312-c--2",
+                "description": "CloudTrail log file validation produces signed digest files for the management trail. Every evidence bundle carries a SHA-256 manifest of its contents and is signed with Cosign keyless signing; the signature is recorded in the public Sigstore transparency log and bound to this repository's workflow identity.",
+                "props": [
+                  {
+                    "name": "gap-id",
+                    "value": "GAP-10",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_cloudtrail.management",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap10",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "implementation-status",
+                    "value": "implemented",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  }
+                ],
+                "links": [
+                  {
+                    "href": "#3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+                    "rel": "reference"
                   }
                 ]
+              },
+              {
+                "uuid": "c71e5a90-3b2d-4e8f-9a16-d45f02b8e3c7",
+                "control-id": "hipaa-164.316-b--2--i",
+                "description": "Pipeline evidence is retained under S3 Object Lock in GOVERNANCE mode, and the vault policy blocks bucket deletion.",
+                "props": [
+                  {
+                    "name": "gap-id",
+                    "value": "GAP-09",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_s3_bucket_policy.evidence_vault",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "arn:aws:s3:::cgep-lab-grc-evidence-vault-b0851804",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap09",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "implementation-status",
+                    "value": "partial",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  }
+                ],
+                "links": [
+                  {
+                    "href": "#3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+                    "rel": "reference"
+                  }
+                ],
+                "remarks": "GOVERNANCE mode lets a principal with s3:BypassGovernanceRetention shorten retention, and the vault's default retention period has not been set to the six years HIPAA expects for documentation. The configured period is recorded in vault-object-lock.json in every bundle. Production would use COMPLIANCE mode with six-year retention in a separate evidence account."
               }
             ]
           }
         ]
       }
-    ]
+    ],
+    "back-matter": {
+      "resources": [
+        {
+          "uuid": "3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+          "title": "Signed evidence bundle, pipeline run 48468019786",
+          "description": "Cosign keyless-signed evidence bundle stored under S3 Object Lock in the evidence vault.",
+          "props": [
+            {
+              "name": "type",
+              "value": "evidence"
+            }
+          ],
+          "rlinks": [
+            {
+              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48468019786/evidence-bundle.tar.gz",
+              "media-type": "application/gzip"
+            },
+            {
+              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48468019786/evidence-bundle.sigstore.json",
+              "media-type": "application/json"
+            },
+            {
+              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48468019786/evidence-bundle.sha256",
+              "media-type": "text/plain"
+            }
+          ]
+        },
+        {
+          "uuid": "8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+          "title": "GitHub Actions run 48468019786 (plan, policy check, apply, sign, upload)",
+          "rlinks": [
+            {
+              "href": "https://github.com/WilliamAsare/cgep-healthcare-capstone/actions/runs/48468019786"
+            }
+          ]
+        },
+        {
+          "uuid": "a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+          "title": "HIPAA Rego policy suite and Conftest gate",
+          "rlinks": [
+            {
+              "href": "https://github.com/WilliamAsare/cgep-healthcare-capstone/tree/main/policies"
+            },
+            {
+              "href": "https://github.com/WilliamAsare/cgep-healthcare-capstone/blob/main/.github/workflows/grc-gate.yml"
+            }
+          ]
+        }
+      ]
+    }
   }
 }
