@@ -78,3 +78,7 @@ cgep-app-starter/
 ## License
 
 MIT. Fork freely. Submissions remain learners' own work.
+
+## Pipeline verification
+
+The HIPAA policy gate, Terraform deployment, Cosign signing, and evidence upload are automated through GitHub Actions.
