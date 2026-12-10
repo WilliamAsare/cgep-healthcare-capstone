@@ -677,7 +677,7 @@
       "resources": [
         {
           "uuid": "3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
-          "title": "Signed evidence bundle, pipeline run 48468019786",
+          "title": "Signed evidence bundle, pipeline run 48477869649",
           "description": "Cosign keyless-signed evidence bundle stored under S3 Object Lock in the evidence vault.",
           "props": [
             {
@@ -687,25 +687,25 @@
           ],
           "rlinks": [
             {
-              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48468019786/evidence-bundle.tar.gz",
+              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48477869649/evidence-bundle.tar.gz",
               "media-type": "application/gzip"
             },
             {
-              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48468019786/evidence-bundle.sigstore.json",
+              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48477869649/evidence-bundle.sigstore.json",
               "media-type": "application/json"
             },
             {
-              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48468019786/evidence-bundle.sha256",
+              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48477869649/evidence-bundle.tar.gz.sha256",
               "media-type": "text/plain"
             }
           ]
         },
         {
           "uuid": "8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
-          "title": "GitHub Actions run 48468019786 (plan, policy check, apply, sign, upload)",
+          "title": "GitHub Actions run 48477869649 (plan, policy check, apply, sign, upload)",
           "rlinks": [
             {
-              "href": "https://github.com/WilliamAsare/cgep-healthcare-capstone/actions/runs/48468019786"
+              "href": "https://github.com/WilliamAsare/cgep-healthcare-capstone/actions/runs/48477869649"
             }
           ]
         },
