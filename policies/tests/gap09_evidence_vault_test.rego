@@ -28,21 +28,21 @@ object_lock(mode, days) := {
 	"change": {"after": {"rule": [{"default_retention": [{"mode": mode, "days": days}]}]}},
 }
 
-deny_for(changes) := result if {
+vault_violations(changes) := result if {
 	result := data.compliance.hipaa.gap09.deny with input as {"resource_changes": changes}
 }
 
 test_detects_missing_vault_controls if {
-	result := deny_for([vault_policy("{\"Statement\": []}")])
+	result := vault_violations([vault_policy("{\"Statement\": []}")])
 	count(result) == 3
 }
 
 test_accepts_compliant_vault if {
-	count(deny_for([vault_policy(compliant_policy), object_lock("GOVERNANCE", 365)])) == 0
+	count(vault_violations([vault_policy(compliant_policy), object_lock("GOVERNANCE", 365)])) == 0
 }
 
 test_accepts_compliance_mode_six_years if {
-	count(deny_for([vault_policy(compliant_policy), object_lock("COMPLIANCE", 2190)])) == 0
+	count(vault_violations([vault_policy(compliant_policy), object_lock("COMPLIANCE", 2190)])) == 0
 }
 
 test_accepts_retention_in_years if {
@@ -51,18 +51,18 @@ test_accepts_retention_in_years if {
 		"name": "evidence_vault",
 		"change": {"after": {"rule": [{"default_retention": [{"mode": "GOVERNANCE", "years": 6}]}]}},
 	}
-	count(deny_for([vault_policy(compliant_policy), lock])) == 0
+	count(vault_violations([vault_policy(compliant_policy), lock])) == 0
 }
 
 test_rejects_one_day_retention if {
-	result := deny_for([vault_policy(compliant_policy), object_lock("GOVERNANCE", 1)])
+	result := vault_violations([vault_policy(compliant_policy), object_lock("GOVERNANCE", 1)])
 	count(result) == 1
 	some m in result
 	contains(m, "164.316(b)(2)(i)")
 }
 
 test_rejects_missing_object_lock_config if {
-	result := deny_for([vault_policy(compliant_policy)])
+	result := vault_violations([vault_policy(compliant_policy)])
 	count(result) == 1
 }
 
@@ -72,5 +72,5 @@ test_accepts_array_values if {
 		"Action": ["s3:*"],
 		"Condition": {"Bool": {"aws:SecureTransport": ["false"]}},
 	}]})
-	count(deny_for([vault_policy(policy), object_lock("GOVERNANCE", 365)])) == 0
+	count(vault_violations([vault_policy(policy), object_lock("GOVERNANCE", 365)])) == 0
 }
