@@ -239,7 +239,7 @@ jobs:
             aws s3 cp "$f" "$DEST/$f"
           done
 
-      - name: Verify retention on the stored objects
+      - name: Verify retention and encryption on the stored objects
         run: |
           set -euo pipefail
           # Allow a little slack for clock skew, but a 1-day lock must fail.
@@ -257,7 +257,12 @@ jobs:
               echo "::error::Retention on s3://$EVIDENCE_BUCKET/$KEY ends $UNTIL, under 365 days"
               exit 1
             fi
-            echo "$KEY  mode=$MODE  retain-until=$UNTIL"
+            SSE=$(aws s3api head-object --bucket "$EVIDENCE_BUCKET" --key "$KEY" --query ServerSideEncryption --output text)
+            if [ "$SSE" != "aws:kms" ]; then
+              echo "::error::s3://$EVIDENCE_BUCKET/$KEY is encrypted with $SSE, expected aws:kms (evidence CMK)"
+              exit 1
+            fi
+            echo "$KEY  mode=$MODE  retain-until=$UNTIL  sse=$SSE"
           done
 
           {

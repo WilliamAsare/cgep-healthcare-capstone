@@ -79,3 +79,18 @@ resource "aws_s3_bucket_object_lock_configuration" "evidence_vault" {
     }
   }
 }
+
+# New evidence objects are encrypted with the evidence CMK (SSE-KMS).
+# Objects written before this change keep their original SSE-S3 encryption.
+resource "aws_s3_bucket_server_side_encryption_configuration" "evidence_vault" {
+  bucket = local.evidence_vault_name
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.evidence.arn
+    }
+
+    bucket_key_enabled = true
+  }
+}

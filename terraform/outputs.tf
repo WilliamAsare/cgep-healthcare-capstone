@@ -44,3 +44,8 @@ output "kms_key_arn" {
   value       = aws_kms_key.phi.arn
   description = "Customer-managed KMS key protecting PHI in DynamoDB and S3."
 }
+
+output "evidence_kms_key_arn" {
+  value       = aws_kms_key.evidence.arn
+  description = "Customer-managed KMS key encrypting new objects in the evidence vault."
+}
