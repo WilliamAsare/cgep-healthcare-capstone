@@ -156,6 +156,10 @@
                     "rel": "evidence"
                   },
                   {
+                    "href": "#d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
+                    "rel": "evidence"
+                  },
+                  {
                     "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
                     "rel": "reference"
                   }
@@ -237,6 +241,10 @@
                     "rel": "evidence"
                   },
                   {
+                    "href": "#d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
+                    "rel": "evidence"
+                  },
+                  {
                     "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
                     "rel": "reference"
                   }
@@ -305,6 +313,10 @@
                   },
                   {
                     "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
                     "rel": "evidence"
                   },
                   {
@@ -379,6 +391,10 @@
                     "rel": "evidence"
                   },
                   {
+                    "href": "#d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
+                    "rel": "evidence"
+                  },
+                  {
                     "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
                     "rel": "reference"
                   }
@@ -436,6 +452,10 @@
                     "rel": "evidence"
                   },
                   {
+                    "href": "#d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
+                    "rel": "evidence"
+                  },
+                  {
                     "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
                     "rel": "reference"
                   }
@@ -479,6 +499,10 @@
                   },
                   {
                     "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
                     "rel": "evidence"
                   },
                   {
@@ -573,6 +597,10 @@
                     "rel": "evidence"
                   },
                   {
+                    "href": "#d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
+                    "rel": "evidence"
+                  },
+                  {
                     "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
                     "rel": "reference"
                   }
@@ -631,6 +659,10 @@
                   },
                   {
                     "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
                     "rel": "evidence"
                   },
                   {
@@ -701,6 +733,10 @@
                     "rel": "evidence"
                   },
                   {
+                    "href": "#d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
+                    "rel": "evidence"
+                  },
+                  {
                     "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
                     "rel": "reference"
                   }
@@ -740,6 +776,10 @@
                   },
                   {
                     "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
                     "rel": "evidence"
                   },
                   {
@@ -794,6 +834,10 @@
                     "rel": "evidence"
                   },
                   {
+                    "href": "#d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
+                    "rel": "evidence"
+                  },
+                  {
                     "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
                     "rel": "reference"
                   }
@@ -809,8 +853,8 @@
       "resources": [
         {
           "uuid": "3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
-          "title": "Signed evidence bundle, pipeline run 48480495732",
-          "description": "Cosign keyless-signed evidence bundle stored under S3 Object Lock in the evidence vault.",
+          "title": "Signed evidence bundle, pipeline run 48489835170",
+          "description": "Cosign keyless-signed evidence bundle stored under S3 Object Lock in the evidence vault. Includes the plan, gate results, apply log, and the 21 post-deploy runtime check results.",
           "props": [
             {
               "name": "type",
@@ -819,25 +863,48 @@
           ],
           "rlinks": [
             {
-              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48480495732/evidence-bundle.tar.gz",
+              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48489835170/evidence-bundle.tar.gz",
               "media-type": "application/gzip"
             },
             {
-              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48480495732/evidence-bundle.sigstore.json",
+              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48489835170/evidence-bundle.sigstore.json",
               "media-type": "application/json"
             },
             {
-              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48480495732/evidence-bundle.tar.gz.sha256",
+              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/runs/48489835170/evidence-bundle.tar.gz.sha256",
               "media-type": "text/plain"
             }
           ]
         },
         {
           "uuid": "8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
-          "title": "GitHub Actions run 48480495732 (plan, policy check, apply, sign, upload)",
+          "title": "GitHub Actions run 48489835170 (plan, policy check, apply, sign, upload)",
           "rlinks": [
             {
-              "href": "https://github.com/WilliamAsare/cgep-healthcare-capstone/actions/runs/48480495732"
+              "href": "https://github.com/WilliamAsare/cgep-healthcare-capstone/actions/runs/48489835170"
+            }
+          ]
+        },
+        {
+          "uuid": "d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
+          "title": "Daily signed control snapshot, run 48490257883 (21 runtime checks against live AWS state)",
+          "props": [
+            {
+              "name": "type",
+              "value": "evidence"
+            }
+          ],
+          "rlinks": [
+            {
+              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/snapshots/2026-12-10-48490257883/snapshot-bundle.tar.gz",
+              "media-type": "application/gzip"
+            },
+            {
+              "href": "s3://cgep-lab-grc-evidence-vault-b0851804/snapshots/2026-12-10-48490257883/snapshot-bundle.sigstore.json",
+              "media-type": "application/json"
+            },
+            {
+              "href": "https://github.com/WilliamAsare/cgep-healthcare-capstone/actions/runs/48490257883"
             }
           ]
         },
