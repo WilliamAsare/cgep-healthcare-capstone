@@ -27,6 +27,8 @@ env:
   CONFTEST_VERSION: 0.56.0
   GITLEAKS_VERSION: 8.21.2
   GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
+  CHECKOV_VERSION: 3.4.14
+  TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
   EVIDENCE_BUCKET: cgep-lab-grc-evidence-vault-b0851804
 
 jobs:
@@ -74,10 +76,23 @@ jobs:
           sudo install /tmp/conftest /usr/local/bin/conftest
           opa version && conftest --version
 
-      - name: Policy unit and regression tests
+      - name: Policy, detection and runtime-check tests
         run: |
           mkdir -p evidence
-          opa test policies/ -v | tee evidence/opa-test-results.txt
+          {
+            echo "## Plan-time policies and detection rules"
+            opa test policies/ detections/ -v
+            echo
+            echo "## Runtime (deployed-state) checks"
+            opa test runtime/ -v
+          } | tee evidence/opa-test-results.txt
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: IaC security scan (Checkov, fails on any unannotated finding)
+        run: |
+          pip install --quiet "checkov==${CHECKOV_VERSION}"
+          checkov -d terraform --framework terraform --quiet --compact | tee evidence/checkov-results.txt
+          test "${PIPESTATUS[0]}" -eq 0
 
       - name: Validate OSCAL with trestle
         run: |
@@ -119,6 +134,7 @@ jobs:
             evidence/conftest-results.txt
             evidence/opa-test-results.txt
             evidence/oscal-validation.txt
+            evidence/checkov-results.txt
           retention-days: 30
 
       - name: Hand the gated plan to the apply job
@@ -133,6 +149,7 @@ jobs:
             evidence/conftest-results.json
             evidence/opa-test-results.txt
             evidence/oscal-validation.txt
+            evidence/checkov-results.txt
           retention-days: 1
 
   apply-sign-upload:
@@ -176,6 +193,21 @@ jobs:
           terraform -chdir=terraform init -input=false
           terraform -chdir=terraform apply -input=false -no-color tfplan | tee evidence/apply.log
 
+      - name: Verify deployed controls (runtime checks against live AWS state)
+        run: |
+          curl -fsSL -o /tmp/opa "https://github.com/open-policy-agent/opa/releases/download/v${OPA_VERSION}/opa_linux_amd64_static"
+          sudo install /tmp/opa /usr/local/bin/opa
+          runtime/collect-control-state.sh > evidence/runtime-state.json
+          opa eval -d runtime/policies -i evidence/runtime-state.json --format json 'data.compliance.runtime.results' \
+            | jq '.result[0].expressions[0].value' > evidence/runtime-results.json
+          jq -r '.[] | "\(if .passed then "PASS" else "FAIL" end)  \(.gap)  [HIPAA \(.hipaa)]  \(.verifies)"' evidence/runtime-results.json | sort | tee evidence/runtime-results.txt
+          {
+            echo "## Deployed-state verification"
+            echo '```'
+            cat evidence/runtime-results.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build evidence bundle
         run: |
           cd evidence
@@ -196,6 +228,7 @@ jobs:
             --arg prefix "runs/$GITHUB_RUN_ID/" \
             --slurpfile gate conftest-results.json \
             --slurpfile lock vault-object-lock.json \
+            --slurpfile runtime runtime-results.json \
             '{
               framework: $framework, repository: $repository, commit: $commit,
               run_id: $run_id, run_attempt: $run_attempt, actor: $actor, created_at: $created_at,
@@ -204,16 +237,20 @@ jobs:
                 tests:    ([$gate[0][] | .successes] | add),
                 failures: ([$gate[0][] | (.failures // []) | length] | add)
               },
+              deployed_state: {
+                checks: ($runtime[0] | length),
+                failed: [$runtime[0][] | select(.passed | not) | .check]
+              },
               vault: {bucket: $bucket, prefix: $prefix, object_lock: $lock[0].ObjectLockConfiguration},
               signature: "cosign keyless (GitHub OIDC, Sigstore Rekor)"
             }' > receipt.json
 
-          sha256sum plan.json plan-summary.json conftest-results.json opa-test-results.txt \
-            oscal-validation.txt apply.log vault-object-lock.json receipt.json > MANIFEST.sha256
-
-          tar -czf evidence-bundle.tar.gz \
-            plan.json plan-summary.json conftest-results.json opa-test-results.txt \
-            oscal-validation.txt apply.log vault-object-lock.json receipt.json MANIFEST.sha256
+          FILES="plan.json plan-summary.json conftest-results.json opa-test-results.txt checkov-results.txt \
+            oscal-validation.txt apply.log runtime-state.json runtime-results.json vault-object-lock.json receipt.json"
+          # shellcheck disable=SC2086
+          sha256sum $FILES > MANIFEST.sha256
+          # shellcheck disable=SC2086
+          tar -czf evidence-bundle.tar.gz $FILES MANIFEST.sha256
           cat receipt.json
 
       - name: Install Cosign
@@ -280,3 +317,12 @@ jobs:
             echo "- Bundle SHA-256: \`$(cut -d' ' -f1 evidence/evidence-bundle.tar.gz.sha256)\`"
             echo "- Verify: \`scripts/verify-evidence.sh ${GITHUB_RUN_ID}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail the run if deployed controls drifted
+        run: |
+          FAILED=$(jq '[.[] | select(.passed | not)] | length' evidence/runtime-results.json)
+          if [ "$FAILED" -gt 0 ]; then
+            echo "::error::$FAILED deployed control check(s) failed. Evidence was still signed and stored; see runtime-results.txt."
+            jq -r '.[] | select(.passed | not) | "  \(.gap) [HIPAA \(.hipaa)] \(.verifies)"' evidence/runtime-results.json
+            exit 1
+          fi

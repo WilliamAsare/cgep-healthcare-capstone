@@ -1,0 +1,149 @@
+{
+  "detections": {
+    "rules": {
+      "audit_logging_tampering": {
+        "description": "CloudTrail stopped, deleted or reconfigured",
+        "hipaa": [
+          "164.312(b)",
+          "164.308(a)(1)(ii)(D)"
+        ],
+        "pattern": {
+          "source": [
+            "aws.cloudtrail"
+          ],
+          "detail-type": [
+            "AWS API Call via CloudTrail"
+          ],
+          "detail": {
+            "eventSource": [
+              "cloudtrail.amazonaws.com"
+            ],
+            "eventName": [
+              "StopLogging",
+              "DeleteTrail",
+              "UpdateTrail",
+              "PutEventSelectors",
+              "PutInsightSelectors"
+            ]
+          }
+        }
+      },
+      "key_tampering": {
+        "description": "A KMS key disabled, scheduled for deletion, rotation turned off, or key policy replaced",
+        "hipaa": [
+          "164.312(a)(2)(iv)"
+        ],
+        "pattern": {
+          "source": [
+            "aws.kms"
+          ],
+          "detail-type": [
+            "AWS API Call via CloudTrail"
+          ],
+          "detail": {
+            "eventSource": [
+              "kms.amazonaws.com"
+            ],
+            "eventName": [
+              "DisableKey",
+              "ScheduleKeyDeletion",
+              "DisableKeyRotation",
+              "PutKeyPolicy"
+            ]
+          }
+        }
+      },
+      "phi_storage_protection_change": {
+        "description": "Encryption, policy, versioning, public access or Object Lock changed on a PHI, audit or evidence bucket",
+        "hipaa": [
+          "164.312(a)(2)(iv)",
+          "164.312(e)(1)",
+          "164.312(c)(1)"
+        ],
+        "pattern": {
+          "source": [
+            "aws.s3"
+          ],
+          "detail-type": [
+            "AWS API Call via CloudTrail"
+          ],
+          "detail": {
+            "eventSource": [
+              "s3.amazonaws.com"
+            ],
+            "eventName": [
+              "DeleteBucketEncryption",
+              "PutBucketEncryption",
+              "DeleteBucketPolicy",
+              "PutBucketPolicy",
+              "PutBucketVersioning",
+              "DeleteBucketPublicAccessBlock",
+              "PutBucketPublicAccessBlock",
+              "PutBucketObjectLockConfiguration",
+              "DeleteBucket"
+            ],
+            "requestParameters": {
+              "bucketName": [
+                {
+                  "prefix": "acme-health-intake-"
+                },
+                "cgep-lab-grc-evidence-vault-b0851804"
+              ]
+            }
+          }
+        }
+      },
+      "phi_database_protection_change": {
+        "description": "Point-in-time recovery turned off, or the PHI table deleted",
+        "hipaa": [
+          "164.308(a)(7)"
+        ],
+        "pattern": {
+          "source": [
+            "aws.dynamodb"
+          ],
+          "detail-type": [
+            "AWS API Call via CloudTrail"
+          ],
+          "detail": {
+            "eventSource": [
+              "dynamodb.amazonaws.com"
+            ],
+            "eventName": [
+              "UpdateContinuousBackups",
+              "DeleteTable",
+              "DeleteBackup"
+            ],
+            "requestParameters": {
+              "tableName": [
+                {
+                  "prefix": "acme-health-intake-"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "root_account_activity": {
+        "description": "Any API call or console sign-in by the account root user",
+        "hipaa": [
+          "164.312(a)(1)",
+          "164.308(a)(1)(ii)(D)"
+        ],
+        "pattern": {
+          "detail-type": [
+            "AWS API Call via CloudTrail",
+            "AWS Console Sign In via CloudTrail"
+          ],
+          "detail": {
+            "userIdentity": {
+              "type": [
+                "Root"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

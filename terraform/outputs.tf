@@ -49,3 +49,13 @@ output "evidence_kms_key_arn" {
   value       = aws_kms_key.evidence.arn
   description = "Customer-managed KMS key encrypting new objects in the evidence vault."
 }
+
+output "security_alerts_topic_arn" {
+  value       = aws_sns_topic.security_alerts.arn
+  description = "Encrypted SNS topic receiving EventBridge detection alerts."
+}
+
+output "evidence_collector_role_arn" {
+  value       = aws_iam_role.evidence_collector.arn
+  description = "Role assumed by the scheduled continuous-evidence workflow."
+}

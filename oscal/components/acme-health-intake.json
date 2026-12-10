@@ -88,7 +88,7 @@
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a011",
                 "control-id": "hipaa-164.312-a--2--iv",
-                "description": "PHI at rest is encrypted under a customer-managed KMS key with annual automatic rotation. The uploads bucket uses SSE-KMS with that key (bucket keys enabled) and the DynamoDB submissions table uses it for server-side encryption.",
+                "description": "PHI at rest is encrypted under a customer-managed KMS key with annual automatic rotation. The uploads bucket uses SSE-KMS with that key (bucket keys enabled), the DynamoDB submissions table uses it for server-side encryption, and the intake Lambda's environment variables are encrypted with it. Every key has an explicit key policy, and a runtime check confirms rotation stays enabled on all three keys.",
                 "props": [
                   {
                     "name": "gap-id",
@@ -112,12 +112,22 @@
                   },
                   {
                     "name": "terraform-address",
+                    "value": "data.aws_iam_policy_document.key_root_admin",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
                     "value": "aws_s3_bucket_server_side_encryption_configuration.uploads",
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
                     "name": "terraform-address",
                     "value": "aws_dynamodb_table.intake",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_lambda_function.intake",
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
@@ -235,7 +245,7 @@
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a013",
                 "control-id": "hipaa-164.308-a--7",
-                "description": "Uploads bucket versioning keeps prior object versions so overwritten or deleted PHI can be restored. Failed asynchronous invocations of the intake Lambda are retained for 14 days in an SQS dead-letter queue for replay.",
+                "description": "Uploads bucket versioning keeps prior object versions so overwritten or deleted PHI can be restored, and DynamoDB point-in-time recovery allows the submissions table to be restored to any second in the last 35 days. Failed asynchronous invocations of the intake Lambda are retained for 14 days in an encrypted SQS dead-letter queue for replay.",
                 "props": [
                   {
                     "name": "gap-id",
@@ -250,6 +260,16 @@
                   {
                     "name": "terraform-address",
                     "value": "aws_s3_bucket_versioning.uploads",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_s3_bucket_lifecycle_configuration.uploads",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_dynamodb_table.intake",
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
@@ -296,7 +316,7 @@
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a014",
                 "control-id": "hipaa-164.308-a--1--ii--d",
-                "description": "Active X-Ray tracing records every intake Lambda invocation for activity review. API Gateway throttling (50 rps, burst 100) bounds load on the PHI path.",
+                "description": "Active X-Ray tracing records every intake Lambda invocation for activity review, and API Gateway throttling (50 rps, burst 100) bounds load on the PHI path. EventBridge rules defined in detections/data.json match high-risk changes to audit logging, encryption keys, PHI storage and the PHI database, and any root-user activity, in near real time. Deployed configuration is re-read and checked against 21 runtime control checks after every apply and daily by the continuous-evidence workflow.",
                 "props": [
                   {
                     "name": "gap-id",
@@ -319,8 +339,28 @@
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
+                    "name": "terraform-address",
+                    "value": "aws_cloudwatch_event_rule.detection",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_iam_role.evidence_collector",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
                     "name": "rego-package",
                     "value": "compliance.hipaa.gap06",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap11",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.runtime",
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
@@ -450,7 +490,7 @@
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a016",
                 "control-id": "hipaa-164.312-b",
-                "description": "API Gateway writes a JSON access log for every request to a CloudWatch log group retained for 90 days. A multi-region CloudTrail trail records all read and write management events into a dedicated, versioned, TLS-only S3 bucket.",
+                "description": "API Gateway writes a JSON access log for every request to a KMS-encrypted CloudWatch log group retained for one year. A multi-region CloudTrail trail records all read and write management events, plus object-level data events for the PHI uploads bucket, into a dedicated, versioned, TLS-only, KMS-encrypted S3 bucket. VPC flow logs capture all traffic in the workload VPC.",
                 "props": [
                   {
                     "name": "gap-id",
@@ -488,6 +528,21 @@
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
+                    "name": "terraform-address",
+                    "value": "aws_kms_key.audit",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_flow_log.vpc",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_cloudwatch_log_group.vpc_flow_logs",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
                     "name": "rego-package",
                     "value": "compliance.hipaa.gap08",
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
@@ -495,6 +550,11 @@
                   {
                     "name": "rego-package",
                     "value": "compliance.hipaa.gap10",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap11",
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
@@ -517,6 +577,68 @@
                     "rel": "reference"
                   }
                 ]
+              },
+              {
+                "uuid": "6a2f9c41-8e3d-4b7a-9f15-c20d84b6e5a8",
+                "control-id": "hipaa-164.308-a--6--ii",
+                "description": "Detection rules route matched events to an SNS topic encrypted with the audit key, with an email subscription for the security owner. Each rule's pattern is unit-tested against sample CloudTrail events (policies/tests/detections_test.rego), and every alert, snapshot and evidence bundle is retained in the Object Lock vault as the incident record.",
+                "props": [
+                  {
+                    "name": "gap-id",
+                    "value": "GAP-11",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_sns_topic.security_alerts",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_sns_topic_policy.security_alerts",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_sns_topic_subscription.security_alerts_email",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_cloudwatch_event_rule.detection",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_cloudwatch_event_target.detection_to_sns",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "rego-package",
+                    "value": "compliance.hipaa.gap11",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "implementation-status",
+                    "value": "partial",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  }
+                ],
+                "links": [
+                  {
+                    "href": "#3b1f0f5e-0a8e-4c1e-9b7a-6f1d2c9e7a10",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#8c2d7e41-5b3a-4f2e-8d61-0e4b9a3c5f21",
+                    "rel": "evidence"
+                  },
+                  {
+                    "href": "#a6e91c38-2f74-4d0b-b1c5-7d83e2f6a904",
+                    "rel": "reference"
+                  }
+                ],
+                "remarks": "Detection and alert routing are implemented; a written incident response runbook and on-call rotation are organizational processes outside this component."
               },
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a017",
@@ -588,7 +710,7 @@
               {
                 "uuid": "9e4a2d17-6c3b-4f80-a5d2-38e1b7c04f93",
                 "control-id": "hipaa-164.312-c--2",
-                "description": "CloudTrail log file validation produces signed digest files for the management trail. Every evidence bundle carries a SHA-256 manifest of its contents and is signed with Cosign keyless signing; the signature is recorded in the public Sigstore transparency log and bound to this repository's workflow identity.",
+                "description": "CloudTrail log file validation produces signed digest files for the management trail, whose logs are encrypted with the audit key. Every pipeline evidence bundle and every daily control snapshot carries a SHA-256 manifest of its contents and is signed with Cosign keyless signing; the signature is recorded in the public Sigstore transparency log and bound to this repository's workflow identity.",
                 "props": [
                   {
                     "name": "gap-id",

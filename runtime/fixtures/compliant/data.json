@@ -1,0 +1,226 @@
+{
+  "collected_at": "2026-12-10T09:17:00Z",
+  "account": "143941265181",
+  "region": "us-east-1",
+  "uploads_bucket": {
+    "name": "acme-health-intake-uploads-1a2b3c4d",
+    "encryption": {
+      "ServerSideEncryptionConfiguration": {
+        "Rules": [
+          {
+            "ApplyServerSideEncryptionByDefault": {
+              "SSEAlgorithm": "aws:kms",
+              "KMSMasterKeyID": "arn:aws:kms:us-east-1:143941265181:key/phi"
+            },
+            "BucketKeyEnabled": true
+          }
+        ]
+      }
+    },
+    "versioning": {
+      "Status": "Enabled"
+    },
+    "public_access_block": {
+      "PublicAccessBlockConfiguration": {
+        "BlockPublicAcls": true,
+        "IgnorePublicAcls": true,
+        "BlockPublicPolicy": true,
+        "RestrictPublicBuckets": true
+      }
+    },
+    "policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "DenyInsecureTransport",
+          "Effect": "Deny",
+          "Principal": "*",
+          "Action": "s3:*",
+          "Resource": [
+            "arn:aws:s3:::acme-health-intake-uploads-1a2b3c4d",
+            "arn:aws:s3:::acme-health-intake-uploads-1a2b3c4d/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:SecureTransport": "false"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "cloudtrail_bucket": {
+    "name": "acme-health-intake-cloudtrail-1a2b3c4d",
+    "encryption": {
+      "ServerSideEncryptionConfiguration": {
+        "Rules": [
+          {
+            "ApplyServerSideEncryptionByDefault": {
+              "SSEAlgorithm": "aws:kms",
+              "KMSMasterKeyID": "arn:aws:kms:us-east-1:143941265181:key/audit"
+            },
+            "BucketKeyEnabled": true
+          }
+        ]
+      }
+    },
+    "versioning": {
+      "Status": "Enabled"
+    },
+    "public_access_block": null,
+    "policy": null
+  },
+  "vault": {
+    "encryption": {
+      "ServerSideEncryptionConfiguration": {
+        "Rules": [
+          {
+            "ApplyServerSideEncryptionByDefault": {
+              "SSEAlgorithm": "aws:kms",
+              "KMSMasterKeyID": "arn:aws:kms:us-east-1:143941265181:key/evidence"
+            },
+            "BucketKeyEnabled": true
+          }
+        ]
+      }
+    },
+    "object_lock": {
+      "ObjectLockConfiguration": {
+        "ObjectLockEnabled": "Enabled",
+        "Rule": {
+          "DefaultRetention": {
+            "Mode": "GOVERNANCE",
+            "Days": 365
+          }
+        }
+      }
+    }
+  },
+  "dynamodb": {
+    "table": {
+      "TableName": "acme-health-intake-submissions-1a2b3c4d",
+      "SSEDescription": {
+        "Status": "ENABLED",
+        "SSEType": "KMS",
+        "KMSMasterKeyArn": "arn:aws:kms:us-east-1:143941265181:key/phi"
+      }
+    },
+    "backups": {
+      "ContinuousBackupsStatus": "ENABLED",
+      "PointInTimeRecoveryDescription": {
+        "PointInTimeRecoveryStatus": "ENABLED"
+      }
+    }
+  },
+  "lambda": {
+    "FunctionName": "acme-health-intake-handler-1a2b3c4d",
+    "KMSKeyArn": "arn:aws:kms:us-east-1:143941265181:key/phi",
+    "TracingConfig": {
+      "Mode": "Active"
+    },
+    "DeadLetterConfig": {
+      "TargetArn": "arn:aws:sqs:us-east-1:143941265181:acme-health-intake-lambda-dlq-1a2b3c4d"
+    },
+    "VpcConfig": {
+      "SubnetIds": [
+        "subnet-0a",
+        "subnet-0b"
+      ],
+      "SecurityGroupIds": [
+        "sg-0c"
+      ],
+      "VpcId": "vpc-0d"
+    }
+  },
+  "api_stage": {
+    "StageName": "$default",
+    "AccessLogSettings": {
+      "DestinationArn": "arn:aws:logs:us-east-1:143941265181:log-group:/aws/apigateway/acme",
+      "Format": "{}"
+    },
+    "DefaultRouteSettings": {
+      "ThrottlingBurstLimit": 100,
+      "ThrottlingRateLimit": 50.0
+    }
+  },
+  "trail": {
+    "status": {
+      "IsLogging": true
+    },
+    "config": {
+      "Name": "acme-health-intake-management-trail",
+      "IsMultiRegionTrail": true,
+      "LogFileValidationEnabled": true,
+      "KmsKeyId": "arn:aws:kms:us-east-1:143941265181:key/audit"
+    }
+  },
+  "key_rotation": {
+    "phi": {
+      "KeyRotationEnabled": true
+    },
+    "evidence": {
+      "KeyRotationEnabled": true
+    },
+    "audit": {
+      "KeyRotationEnabled": true
+    }
+  },
+  "detections": [
+    {
+      "key": "audit_logging_tampering",
+      "name": "acme-health-audit-logging-tampering",
+      "state": "ENABLED",
+      "event_pattern": "{\"source\": [\"aws.cloudtrail\"], \"detail-type\": [\"AWS API Call via CloudTrail\"], \"detail\": {\"eventSource\": [\"cloudtrail.amazonaws.com\"], \"eventName\": [\"StopLogging\", \"DeleteTrail\", \"UpdateTrail\", \"PutEventSelectors\", \"PutInsightSelectors\"]}}",
+      "target_arns": [
+        "arn:aws:sns:us-east-1:143941265181:acme-health-security-alerts"
+      ]
+    },
+    {
+      "key": "key_tampering",
+      "name": "acme-health-key-tampering",
+      "state": "ENABLED",
+      "event_pattern": "{\"source\": [\"aws.kms\"], \"detail-type\": [\"AWS API Call via CloudTrail\"], \"detail\": {\"eventSource\": [\"kms.amazonaws.com\"], \"eventName\": [\"DisableKey\", \"ScheduleKeyDeletion\", \"DisableKeyRotation\", \"PutKeyPolicy\"]}}",
+      "target_arns": [
+        "arn:aws:sns:us-east-1:143941265181:acme-health-security-alerts"
+      ]
+    },
+    {
+      "key": "phi_storage_protection_change",
+      "name": "acme-health-phi-storage-protection-change",
+      "state": "ENABLED",
+      "event_pattern": "{\"source\": [\"aws.s3\"], \"detail-type\": [\"AWS API Call via CloudTrail\"], \"detail\": {\"eventSource\": [\"s3.amazonaws.com\"], \"eventName\": [\"DeleteBucketEncryption\", \"PutBucketEncryption\", \"DeleteBucketPolicy\", \"PutBucketPolicy\", \"PutBucketVersioning\", \"DeleteBucketPublicAccessBlock\", \"PutBucketPublicAccessBlock\", \"PutBucketObjectLockConfiguration\", \"DeleteBucket\"], \"requestParameters\": {\"bucketName\": [{\"prefix\": \"acme-health-intake-\"}, \"cgep-lab-grc-evidence-vault-b0851804\"]}}}",
+      "target_arns": [
+        "arn:aws:sns:us-east-1:143941265181:acme-health-security-alerts"
+      ]
+    },
+    {
+      "key": "phi_database_protection_change",
+      "name": "acme-health-phi-database-protection-change",
+      "state": "ENABLED",
+      "event_pattern": "{\"source\": [\"aws.dynamodb\"], \"detail-type\": [\"AWS API Call via CloudTrail\"], \"detail\": {\"eventSource\": [\"dynamodb.amazonaws.com\"], \"eventName\": [\"UpdateContinuousBackups\", \"DeleteTable\", \"DeleteBackup\"], \"requestParameters\": {\"tableName\": [{\"prefix\": \"acme-health-intake-\"}]}}}",
+      "target_arns": [
+        "arn:aws:sns:us-east-1:143941265181:acme-health-security-alerts"
+      ]
+    },
+    {
+      "key": "root_account_activity",
+      "name": "acme-health-root-account-activity",
+      "state": "ENABLED",
+      "event_pattern": "{\"detail-type\": [\"AWS API Call via CloudTrail\", \"AWS Console Sign In via CloudTrail\"], \"detail\": {\"userIdentity\": {\"type\": [\"Root\"]}}}",
+      "target_arns": [
+        "arn:aws:sns:us-east-1:143941265181:acme-health-security-alerts"
+      ]
+    }
+  ],
+  "alert_topic": {
+    "KmsMasterKeyId": "arn:aws:kms:us-east-1:143941265181:key/audit",
+    "TopicArn": "arn:aws:sns:us-east-1:143941265181:acme-health-security-alerts"
+  },
+  "flow_logs": [
+    {
+      "FlowLogStatus": "ACTIVE",
+      "TrafficType": "ALL",
+      "ResourceId": "vpc-0d"
+    }
+  ]
+}

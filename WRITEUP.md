@@ -8,7 +8,7 @@ Scope note: this project implements and evidences technical safeguards. It is no
 
 ## Control coverage
 
-All eight starter gaps are closed in Terraform and blocked from coming back by a policy. Two baseline policies (GAP-09, GAP-10) cover the evidence vault and CloudTrail, which the brief requires but `GAPS.md` does not number.
+All eight starter gaps are closed in Terraform and blocked from coming back by a policy. Three baseline policies (GAP-09, GAP-10, GAP-11) cover the evidence vault, CloudTrail and continuous detection, which the brief requires or implies but `GAPS.md` does not number. The README has the full control-to-code matrix, including the runtime check and detection rule for each control.
 
 | Gap | HIPAA control(s) | Closed in Terraform | Enforced by policy |
 |---|---|---|---|
@@ -21,11 +21,14 @@ All eight starter gaps are closed in Terraform and blocked from coming back by a
 | GAP-07 `dynamodb:*` and `s3:*` | 164.312(a)(1), 164.308(a)(4) | `data.aws_iam_policy_document.lambda_inline` with four exact actions | `gap07_iam_least_privilege.rego` |
 | GAP-08 No access logging or throttling | 164.312(b) | `access_log_settings` to `aws_cloudwatch_log_group.api_access` (90 days), 50 rps / burst 100. **No WAF** | `gap08_apigateway_logging_throttling.rego` |
 | GAP-09 (baseline) Evidence vault | 164.312(c)(1), 164.316(b)(2)(i) | `aws_s3_bucket_policy.evidence_vault` (TLS only, no bucket deletion) `aws_s3_bucket_object_lock_configuration.evidence_vault` (365-day GOVERNANCE default retention) and SSE-KMS under `aws_kms_key.evidence` on the Lab 2.5 Object Lock vault | `gap09_evidence_vault.rego` |
-| GAP-10 (baseline) CloudTrail | 164.312(b), 164.312(c)(2) | `aws_cloudtrail.management`: multi-region, log file validation, all management events, dedicated `aws_s3_bucket.cloudtrail` | `gap10_cloudtrail.rego` |
+| GAP-10 (baseline) CloudTrail | 164.312(b), 164.312(c)(2) | `aws_cloudtrail.management`: multi-region, log file validation, all management events plus S3 data events on the uploads bucket, logs encrypted with `aws_kms_key.audit`, dedicated `aws_s3_bucket.cloudtrail` | `gap10_cloudtrail.rego` |
+| GAP-11 (baseline) Detection and alerting | 164.308(a)(1)(ii)(D), 164.308(a)(6)(ii), 164.312(b) | `aws_cloudwatch_event_rule.detection` (five rules from `detections/data.json`), `aws_sns_topic.security_alerts` (audit-key encrypted), `aws_flow_log.vpc` | `gap11_detection_monitoring.rego` |
 
 Every policy has a metadata block (framework, control IDs, severity, remediation), its own `_test.rego` with passing and failing fixtures, and a deny message that starts with the gap and the control, for example `GAP-01 [HIPAA 164.312(a)(2)(iv)]: ... Fix: ...`. A developer reading a red PR sees what broke, which safeguard it maps to, and what to change.
 
-`policies/tests/regression_test.rego` runs the whole suite against two first-time plans: the unmodified starter (all eight gaps must fire) and this repo (nothing may fire). It also re-introduces GAP-01 and a wildcard action into this repo's configuration and checks that exactly that gap fires.
+`policies/tests/regression_test.rego` runs the whole suite against two first-time plans: the unmodified starter (all eight gaps must fire, plus GAP-11) and this repo (nothing may fire). It also re-introduces GAP-01 and a wildcard action into this repo's configuration and checks that exactly that gap fires.
+
+There are three layers of tests, run on every PR: plan-time policy tests (`policies/`), detection-rule tests that replay sample CloudTrail events against the deployed EventBridge patterns (`policies/tests/detections_test.rego`), and runtime-check tests that feed compliant and drifted AWS states to the deployed-state checks (`runtime/tests/`). 67 tests in all.
 
 ## Design decisions
 
@@ -45,7 +48,13 @@ Every policy has a metadata block (framework, control IDs, severity, remediation
 
 **Single AWS account.** Acceptable for 30 days and noted as the first production change. A separate evidence account means a compromise of the workload account cannot touch the evidence.
 
-**Dedicated CloudTrail bucket.** The trail originally wrote under a prefix in the evidence vault. I moved it to its own versioned, TLS-only bucket so audit logs and pipeline evidence get separate access policies and retention decisions. It uses SSE-S3 rather than the PHI key, since CloudTrail writing to a KMS-encrypted bucket needs a key-policy grant I did not want to add to the PHI key. Integrity comes from log file validation.
+**Dedicated CloudTrail bucket and a third key for audit data.** The trail originally wrote under a prefix in the evidence vault. I moved it to its own versioned, TLS-only bucket so audit logs and pipeline evidence get separate access policies and retention decisions. CloudTrail, the API access logs, the VPC flow logs and the alert topic are encrypted with an audit key whose policy grants CloudTrail, CloudWatch Logs and EventBridge only what they need, scoped by source ARN or encryption context. I kept those grants off the PHI key on purpose: a service principal with rights on the audit key should have no path to PHI.
+
+**Detection: EventBridge on CloudTrail, rules as data.** CloudTrail alone is a record you search after the fact. EventBridge already receives every CloudTrail management event, so five rules match the changes that would quietly undo a safeguard (stopping the trail, disabling or deleting a key, changing encryption, policy, versioning or Object Lock on a PHI, audit or evidence bucket, turning off DynamoDB backups) plus any root-user activity, and publish to an encrypted SNS topic within seconds. The patterns live in `detections/data.json`. Terraform deploys that file and the Rego tests replay sample CloudTrail events against it, so a rule cannot be edited without its tests running. I chose this over AWS Config, which bills per recorded configuration item, and over CloudWatch metric filters, which need CloudTrail delivered to CloudWatch Logs first. Config is on the next-sprint list for its managed rules and remediation.
+
+**Verify the deployed account, not just the plan.** A plan proves the code is right; it does not prove the account still matches it. `runtime/collect-control-state.sh` reads the live configuration of every control back from AWS, and `runtime/policies/runtime.rego` checks it with 21 checks mapped to the same HIPAA controls. It runs right after every apply, and its results are signed into that run's evidence bundle. It also runs daily from `continuous-evidence.yml`, which assumes a read-only collector role, stores a signed snapshot under `snapshots/` in the vault, and fails the run (so GitHub notifies me) when anything has drifted. A missing value counts as a failure, so a deleted resource or a denied API call cannot pass.
+
+**Scanners that block.** gitleaks and Checkov run in the gate and fail the PR on any finding. Checkov is at zero open findings; the 15 exceptions are annotated inline with the reason (for example, `"*"` in a KMS key policy means the key itself, and reserved concurrency is blocked by the account quota). All third-party actions are pinned to full commit SHAs.
 
 **The starter VPC is reused.** `aws_vpc.main` and its subnets are the starter's own resources. The Lambda moved into the existing private subnets. Gateway endpoints for S3 and DynamoDB and interface endpoints for CloudWatch Logs and X-Ray let it work without a NAT gateway.
 
@@ -56,10 +65,10 @@ Every policy has a metadata block (framework, control IDs, severity, remediation
 One workflow, `.github/workflows/grc-gate.yml`:
 
 1. **Plan.** `terraform plan` of the real code with the read-only role, then `terraform show -json`. On a pull request this plans the PR's own changes.
-2. **Policy check.** `opa test` (unit and regression), trestle OSCAL validation, then Conftest against the plan JSON. Any deny fails the job, the results go to the job summary with control IDs, and branch protection blocks the merge.
-3. **Apply.** On `main` only, after `production` approval, `terraform apply` of the saved plan.
-4. **Sign.** The job builds `evidence-bundle.tar.gz` (plan JSON, plan summary, Conftest results, OPA test output, OSCAL validation, apply log, the vault's Object Lock configuration, a receipt, and a SHA-256 manifest), signs it with `cosign sign-blob` using GitHub OIDC (keyless, logged in Rekor), and verifies its own signature.
-5. **Upload.** The bundle, Sigstore bundle, digest and receipt go to `s3://cgep-lab-grc-evidence-vault-b0851804/runs/<run-id>/`. A final step reads retention and encryption on each object and fails the run if the lock is missing or ends less than 365 days out, or if the object is not SSE-KMS.
+2. **Policy check.** gitleaks, `opa test` (plan-time policies, detection rules and runtime checks), Checkov, trestle OSCAL validation, then Conftest against the plan JSON. Any failure fails the job, the results go to the job summary with control IDs, and branch protection blocks the merge.
+3. **Apply.** On `main` only, after `production` approval, `terraform apply` of the saved plan. The runtime checks then read the deployed configuration back from AWS.
+4. **Sign.** The job builds `evidence-bundle.tar.gz` (plan JSON, plan summary, Conftest results, OPA test output, Checkov results, OSCAL validation, apply log, the live control state and its 21 runtime check results, the vault's Object Lock configuration, a receipt, and a SHA-256 manifest), signs it with `cosign sign-blob` using GitHub OIDC (keyless, logged in Rekor), and verifies its own signature.
+5. **Upload.** The bundle, Sigstore bundle, digest and receipt go to `s3://cgep-lab-grc-evidence-vault-b0851804/runs/<run-id>/`. A final step reads retention and encryption on each object and fails the run if the lock is missing or ends less than 365 days out, or if the object is not SSE-KMS. If any runtime check failed, the run fails after the evidence is stored, so drift is recorded as well as flagged.
 
 Run [`48480495732`](https://github.com/WilliamAsare/cgep-healthcare-capstone/actions/runs/48480495732) (merge of #7, commit `4841c15`) is the reference evidence run and the one the OSCAL component's back-matter links to. It waited for `production` approval, and its bundle, Sigstore bundle and digest are SSE-KMS under the evidence CMK and locked in GOVERNANCE mode until 2027-12-10. `scripts/verify-evidence.sh latest` checks the newest run.
 
@@ -70,7 +79,12 @@ Gate decisions in PR history:
 
 One finding from that first full run: its retention step showed the vault's default retention was **1 day**. The check passed because a lock existed, but the evidence would have been deletable two days later. I moved the default retention into Terraform at 365 days, added a GAP-09 rule that rejects anything shorter, and made the pipeline fail when a stored object's lock ends less than 365 days out. Evidence from runs before that fix carries the original 1-day lock.
 
+A second finding came from the first grading of this repo: gitleaks flagged `curl --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY"` in the Makefile's smoke test. Those were shell variables, not credentials, but the pattern is exactly what a leaked key looks like, and putting a secret on a command line exposes it in the process list anyway. The smoke test now passes credentials to curl on stdin (`--config -`), and gitleaks runs as the first step of the gate so the same mistake fails the PR instead of the review.
+
 ## Trade-offs
+
+- **Detections fire on my own deploys too.** The rules alert on any matching change, including ones made by the pipeline. For one engineer that is acceptable and even useful as a change log. With a team I would add an `userIdentity.arn` exclusion for the production role and route those events to a separate, lower-priority topic.
+- **Detection covers configuration changes, not data access anomalies.** CloudTrail S3 data events record every read and write of a PHI attachment, but nothing yet alerts on unusual access volume. That is a GuardDuty S3 Protection or Athena-on-CloudTrail job.
 
 - **API throttling stands in for reserved concurrency.** The sandbox account's Lambda concurrency quota leaves no room for a reservation without dropping below AWS's unreserved minimum. Throttling bounds load at the front door but does not stop other functions in the account from starving this one. OSCAL marks 164.308(a)(1)(ii)(D) as `partial` for this reason.
 - **The evidence vault is referenced, not created, by this Terraform.** Object Lock has to be enabled when a bucket is created, and the Lab 2.5 vault already had it. Terraform manages its bucket policy, default encryption and default retention, and the pipeline still reads the retention and encryption of every uploaded object rather than trusting the configuration. The Lab 2.5 vault originally used SSE-S3; it now encrypts new objects with the evidence CMK. Objects written before that change keep SSE-S3, since S3 does not re-encrypt existing objects.
@@ -82,12 +96,14 @@ One finding from that first full run: its retention step showed the vault's defa
 1. Request a Lambda concurrency quota increase and set `reserved_concurrent_executions`, then tighten GAP-06 to require it.
 2. Move the evidence vault to its own account in COMPLIANCE mode with six-year retention, with cross-account write-only access for the production role.
 3. Scope the production role to the resource ARNs in this stack, using CloudTrail data from a few applies to build the list.
-4. Add an explicit key policy to the PHI CMK and encrypt CloudTrail logs with a separate audit key.
-5. Run the gate on a schedule against a `terraform plan -refresh-only` to catch console drift between merges.
+4. Turn on AWS Config with the HIPAA conformance pack and automatic remediation for the controls the runtime checks already cover.
+5. Exclude pipeline-originated events from the detection rules and add GuardDuty with S3 Protection for anomalous PHI access.
+6. Sign Lambda packages with AWS Signer and enforce a code-signing configuration.
 
 ## What I didn't get to
 
 - **WAF** on the API (part of GAP-08). An HTTP API cannot attach WAF directly, so this means moving to a REST API or putting CloudFront in front. Logging and throttling are in place.
 - **Lambda reserved concurrency** (part of GAP-06), as above.
 - **Six-year evidence retention and a separate evidence account.**
-- **Customer-managed KMS on CloudTrail logs.**
+- **Lambda code signing and S3 cross-region replication** (both annotated as Checkov exceptions with the reason).
+- **A written incident response runbook.** Detection and alert routing exist; who responds and how is an organizational process this repo does not cover. OSCAL marks 164.308(a)(6)(ii) as `partial` for that reason.
