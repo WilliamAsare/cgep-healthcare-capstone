@@ -1,0 +1,97 @@
+{
+  "catalog": {
+    "uuid": "efbc5d29-c516-4e11-8dc7-3fe19f4a014e",
+    "metadata": {
+      "title": "HIPAA Security Rule Control References",
+      "last-modified": "2026-12-09T00:00:00Z",
+      "version": "1.0.0",
+      "oscal-version": "1.1.2",
+      "remarks": "A focused reference catalog for the HIPAA Security Rule provisions mapped by this capstone. It is not a complete reproduction of the HIPAA Security Rule."
+    },
+    "groups": [
+      {
+        "id": "hipaa-security-rule",
+        "title": "HIPAA Security Rule",
+        "controls": [
+          {
+            "id": "hipaa-164.312-a--2--iv",
+            "title": "Encryption and Decryption",
+            "parts": [
+              {
+                "id": "statement",
+                "name": "statement",
+                "prose": "Reference to HIPAA Security Rule provision 164.312(a)(2)(iv). Consult the official regulation for the complete requirement."
+              }
+            ]
+          },
+          {
+            "id": "hipaa-164.312-e--1",
+            "title": "Transmission Security",
+            "parts": [
+              {
+                "id": "statement",
+                "name": "statement",
+                "prose": "Reference to HIPAA Security Rule provision 164.312(e)(1). Consult the official regulation for the complete requirement."
+              }
+            ]
+          },
+          {
+            "id": "hipaa-164.308-a--7",
+            "title": "Contingency Plan",
+            "parts": [
+              {
+                "id": "statement",
+                "name": "statement",
+                "prose": "Reference to HIPAA Security Rule provision 164.308(a)(7). Consult the official regulation for the complete requirement."
+              }
+            ]
+          },
+          {
+            "id": "hipaa-164.308-a--1",
+            "title": "Security Management Process",
+            "parts": [
+              {
+                "id": "statement",
+                "name": "statement",
+                "prose": "Reference to HIPAA Security Rule provision 164.308(a)(1). Consult the official regulation for the complete requirement."
+              }
+            ]
+          },
+          {
+            "id": "hipaa-164.312-a--1",
+            "title": "Access Control",
+            "parts": [
+              {
+                "id": "statement",
+                "name": "statement",
+                "prose": "Reference to HIPAA Security Rule provision 164.312(a)(1). Consult the official regulation for the complete requirement."
+              }
+            ]
+          },
+          {
+            "id": "hipaa-164.312-b",
+            "title": "Audit Controls",
+            "parts": [
+              {
+                "id": "statement",
+                "name": "statement",
+                "prose": "Reference to HIPAA Security Rule provision 164.312(b). Consult the official regulation for the complete requirement."
+              }
+            ]
+          },
+          {
+            "id": "hipaa-164.312-c--1",
+            "title": "Integrity",
+            "parts": [
+              {
+                "id": "statement",
+                "name": "statement",
+                "prose": "Reference to HIPAA Security Rule provision 164.312(c)(1). Consult the official regulation for the complete requirement."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

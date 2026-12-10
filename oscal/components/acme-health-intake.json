@@ -1,0 +1,177 @@
+{
+  "component-definition": {
+    "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a001",
+    "metadata": {
+      "title": "Acme Health Patient Intake API - GRC Component Definition",
+      "last-modified": "2026-12-08T00:00:00Z",
+      "version": "1.0.0",
+      "oscal-version": "1.1.2",
+      "roles": [
+        {
+          "id": "system-owner",
+          "title": "System Owner"
+        },
+        {
+          "id": "security-engineer",
+          "title": "Security Engineer"
+        }
+      ],
+      "parties": [
+        {
+          "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a002",
+          "type": "organization",
+          "name": "Acme Health"
+        }
+      ]
+    },
+    "components": [
+      {
+        "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a003",
+        "type": "software",
+        "title": "Acme Health Patient Intake API",
+        "description": "A fictional patient intake workload using Amazon API Gateway, AWS Lambda, Amazon DynamoDB, Amazon S3, AWS KMS, Amazon SQS, Amazon CloudWatch, and AWS CloudTrail. The workload processes protected health information. Authentication and authorization at the API layer are outside the scope of the starter workload.",
+        "purpose": "Receive patient intake submissions and optionally store attachments while applying documented security and audit controls.",
+        "props": [
+          {
+            "name": "primary-framework",
+            "value": "HIPAA Security Rule"
+          },
+          {
+            "name": "data-classification",
+            "value": "PHI"
+          },
+          {
+            "name": "deployment-region",
+            "value": "us-east-1"
+          }
+        ],
+        "responsible-roles": [
+          {
+            "role-id": "system-owner"
+          },
+          {
+            "role-id": "security-engineer"
+          }
+        ],
+        "control-implementations": [
+          {
+            "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a004",
+            "source": "../catalogs/hipaa-security-rule.json",
+            "description": "Documented implementation mappings for the selected HIPAA Security Rule requirements. These mappings describe the capstone implementation and do not constitute a legal compliance determination.",
+            "implemented-requirements": [
+              {
+                "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a011",
+                "control-id": "hipaa-164.312-a--2--iv",
+                "description": "Customer-managed AWS KMS encryption is configured for the patient intake S3 uploads bucket and DynamoDB table.",
+                "props": [
+                  {
+                    "name": "gap-id",
+                    "value": "GAP-01, GAP-02"
+                  },
+                  {
+                    "name": "evidence",
+                    "value": "Terraform KMS key, S3 SSE-KMS configuration, and DynamoDB encryption configuration"
+                  }
+                ]
+              },
+              {
+                "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a012",
+                "control-id": "hipaa-164.312-e--1",
+                "description": "The uploads bucket denies insecure transport. The Lambda function is attached to private VPC subnets and a security group.",
+                "props": [
+                  {
+                    "name": "gap-id",
+                    "value": "GAP-03, GAP-05"
+                  },
+                  {
+                    "name": "evidence",
+                    "value": "Terraform S3 TLS bucket policy, VPC, subnet, and Lambda network configuration"
+                  }
+                ]
+              },
+              {
+                "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a013",
+                "control-id": "hipaa-164.308-a--7",
+                "description": "S3 versioning is enabled for the patient intake uploads bucket to support recovery of prior object versions.",
+                "props": [
+                  {
+                    "name": "gap-id",
+                    "value": "GAP-04"
+                  },
+                  {
+                    "name": "evidence",
+                    "value": "Terraform S3 bucket versioning configuration"
+                  }
+                ]
+              },
+              {
+                "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a014",
+                "control-id": "hipaa-164.308-a--1",
+                "description": "An SQS dead-letter queue and active X-Ray tracing provide supporting operational safeguards. Lambda reserved concurrency is not configured because of the AWS account concurrency quota; API Gateway throttling is configured as a compensating control.",
+                "props": [
+                  {
+                    "name": "gap-id",
+                    "value": "GAP-06"
+                  },
+                  {
+                    "name": "implementation-note",
+                    "value": "Reserved concurrency remains an outstanding limitation. API Gateway throttling is not equivalent to Lambda reserved concurrency."
+                  }
+                ]
+              },
+              {
+                "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a015",
+                "control-id": "hipaa-164.312-a--1",
+                "description": "The Lambda execution role uses scoped permissions for the intake table, uploads bucket, KMS key, and dead-letter queue.",
+                "props": [
+                  {
+                    "name": "gap-id",
+                    "value": "GAP-07"
+                  },
+                  {
+                    "name": "evidence",
+                    "value": "Terraform Lambda inline IAM policy"
+                  }
+                ]
+              },
+              {
+                "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a016",
+                "control-id": "hipaa-164.312-b",
+                "description": "API Gateway access logs and throttling are configured. CloudTrail captures read and write management events across AWS regions and validates log files.",
+                "props": [
+                  {
+                    "name": "gap-id",
+                    "value": "GAP-08, GAP-10"
+                  },
+                  {
+                    "name": "evidence",
+                    "value": "Terraform API Gateway stage, CloudWatch log group, and CloudTrail trail configuration"
+                  }
+                ]
+              },
+              {
+                "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a017",
+                "control-id": "hipaa-164.312-c--1",
+                "description": "The existing GRC evidence vault has S3 Object Lock with governance-mode default retention, versioning, public access blocking, and a bucket policy enforcing TLS and authorizing CloudTrail delivery.",
+                "props": [
+                  {
+                    "name": "gap-id",
+                    "value": "GAP-09"
+                  },
+                  {
+                    "name": "evidence",
+                    "value": "AWS S3 bucket configuration inspection and Terraform evidence vault bucket policy"
+                  },
+                  {
+                    "name": "implementation-note",
+                    "value": "Object Lock retention is configured on the existing bucket in AWS and is not recreated by the workload Terraform configuration."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

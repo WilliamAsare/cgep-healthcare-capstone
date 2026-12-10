@@ -217,6 +217,14 @@ jobs:
             --bundle terraform/plan-summary.sigstore.json \
             terraform/plan-summary.json
 
+      - name: Create and sign evidence archive
+        run: |
+          cd terraform
+          tar -czf evidence-bundle.tar.gz plan-summary.json plan-summary.sigstore.json receipt.json
+          cosign sign-blob --yes --bundle evidence-bundle.sigstore.json evidence-bundle.tar.gz
+          sha256sum evidence-bundle.tar.gz evidence-bundle.sigstore.json > evidence-bundle.sha256
+          cd ..
+
       - name: Generate evidence receipt
         run: |
           (
