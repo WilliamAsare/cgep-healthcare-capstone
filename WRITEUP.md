@@ -20,7 +20,7 @@ All eight starter gaps are closed in Terraform and blocked from coming back by a
 | GAP-06 No concurrency limit, DLQ, X-Ray | 164.308(a)(1)(ii)(D), 164.308(a)(7) | `aws_sqs_queue.lambda_dlq`, `tracing_config { mode = "Active" }`, API throttling. **Reserved concurrency not set** (see trade-offs) | `gap06_lambda_resilience.rego` |
 | GAP-07 `dynamodb:*` and `s3:*` | 164.312(a)(1), 164.308(a)(4) | `data.aws_iam_policy_document.lambda_inline` with four exact actions | `gap07_iam_least_privilege.rego` |
 | GAP-08 No access logging or throttling | 164.312(b) | `access_log_settings` to `aws_cloudwatch_log_group.api_access` (90 days), 50 rps / burst 100. **No WAF** | `gap08_apigateway_logging_throttling.rego` |
-| GAP-09 (baseline) Evidence vault | 164.312(c)(1), 164.316(b)(2)(i) | `aws_s3_bucket_policy.evidence_vault` (TLS only, no bucket deletion) on the Lab 2.5 Object Lock vault | `gap09_evidence_vault.rego` |
+| GAP-09 (baseline) Evidence vault | 164.312(c)(1), 164.316(b)(2)(i) | `aws_s3_bucket_policy.evidence_vault` (TLS only, no bucket deletion) and `aws_s3_bucket_object_lock_configuration.evidence_vault` (365-day GOVERNANCE default retention) on the Lab 2.5 Object Lock vault | `gap09_evidence_vault.rego` |
 | GAP-10 (baseline) CloudTrail | 164.312(b), 164.312(c)(2) | `aws_cloudtrail.management`: multi-region, log file validation, all management events, dedicated `aws_s3_bucket.cloudtrail` | `gap10_cloudtrail.rego` |
 
 Every policy has a metadata block (framework, control IDs, severity, remediation), its own `_test.rego` with passing and failing fixtures, and a deny message that starts with the gap and the control, for example `GAP-01 [HIPAA 164.312(a)(2)(iv)]: ... Fix: ...`. A developer reading a red PR sees what broke, which safeguard it maps to, and what to change.
@@ -37,7 +37,7 @@ Every policy has a metadata block (framework, control IDs, severity, remediation
 
 **Region: us-east-1.** No data-residency constraint applies to a US telehealth company, and it is where the state bucket and the Lab 2.5 vault already live.
 
-**Object Lock: GOVERNANCE mode.** COMPLIANCE mode is the stronger chain-of-custody claim, since not even root can shorten it. For a 30-day sandbox project it also means evidence I can never clean up if I get the retention period wrong. GOVERNANCE still blocks normal deletes and overwrites of locked versions; bypassing it takes an explicit `s3:BypassGovernanceRetention` permission plus a bypass header on the request. The plan role does not have that permission. The production role does today, through its `s3:*` grant, which is one more reason it is first on the scoping list below. In production I would use COMPLIANCE with six-year retention to match 164.316(b)(2)(i).
+**Object Lock: GOVERNANCE mode, 365 days, set in Terraform.** COMPLIANCE mode is the stronger chain-of-custody claim, since not even root can shorten it. For a 30-day sandbox project it also means evidence I can never clean up if I get the retention period wrong. 365 days comfortably outlives any assessment of this project; the GAP-09 policy blocks any change that drops it lower, and a Terraform variable validation refuses values under 365. GOVERNANCE still blocks normal deletes and overwrites of locked versions; bypassing it takes an explicit `s3:BypassGovernanceRetention` permission plus a bypass header on the request. The plan role does not have that permission. The production role does today, through its `s3:*` grant, which is one more reason it is first on the scoping list below. In production I would use COMPLIANCE with six-year retention to match 164.316(b)(2)(i).
 
 **Apply after a manual approval, post-merge.** The apply job runs in the `production` GitHub environment, which requires approval. The gate decides whether apply can happen; a human decides when. With one engineer and a PHI workload, I would rather add a click than give a merge button direct deploy rights. The apply job runs the exact `tfplan` file that passed the gate, so what was approved is what was applied.
 
@@ -59,21 +59,23 @@ One workflow, `.github/workflows/grc-gate.yml`:
 2. **Policy check.** `opa test` (unit and regression), trestle OSCAL validation, then Conftest against the plan JSON. Any deny fails the job, the results go to the job summary with control IDs, and branch protection blocks the merge.
 3. **Apply.** On `main` only, after `production` approval, `terraform apply` of the saved plan.
 4. **Sign.** The job builds `evidence-bundle.tar.gz` (plan JSON, plan summary, Conftest results, OPA test output, OSCAL validation, apply log, the vault's Object Lock configuration, a receipt, and a SHA-256 manifest), signs it with `cosign sign-blob` using GitHub OIDC (keyless, logged in Rekor), and verifies its own signature.
-5. **Upload.** The bundle, Sigstore bundle, digest and receipt go to `s3://cgep-lab-grc-evidence-vault-b0851804/runs/<run-id>/`. A final step reads `get-object-retention` on each object and fails the run if Object Lock retention is missing.
+5. **Upload.** The bundle, Sigstore bundle, digest and receipt go to `s3://cgep-lab-grc-evidence-vault-b0851804/runs/<run-id>/`. A final step reads `get-object-retention` on each object and fails the run if the lock is missing or ends less than 365 days out.
 
-Run `48468019786` on `main` (commit `26d9ed7`) went through all five stages and is the evidence run the OSCAL component links to. `scripts/verify-evidence.sh latest` checks the newest run.
+`scripts/verify-evidence.sh latest` checks the newest run. The OSCAL component links to a specific run's bundle in its back-matter.
 
 Gate decisions in PR history:
 
-- **Passed and merged:** #1 (documentation) and the close-out PR that adds this write-up, which ran a real plan through the gate.
-- **Blocked:** #2 removed the SSE-KMS block from a hand-built plan fixture, before the PR job planned real Terraform. A follow-up red PR removes `aws_s3_bucket_server_side_encryption_configuration.uploads` from `terraform/main.tf` itself, and the gate fails on `GAP-01 [HIPAA 164.312(a)(2)(iv)]`. That PR is closed without merging.
+- **Passed and merged: [#3](https://github.com/WilliamAsare/cgep-healthcare-capstone/pull/3).** The close-out PR. The gate planned its real Terraform and passed (OPA 29/29, Conftest 20/20, OSCAL valid). Merging it triggered run [`48474939475`](https://github.com/WilliamAsare/cgep-healthcare-capstone/actions/runs/48474939475), which waited for `production` approval, applied 5 adds and 2 in-place changes, signed the bundle (`Verified OK`) and uploaded it to the vault.
+- **Blocked: [#4](https://github.com/WilliamAsare/cgep-healthcare-capstone/pull/4).** Deletes `aws_s3_bucket_server_side_encryption_configuration.uploads` from `terraform/main.tf`. The gate planned that code and failed on exactly one rule, `GAP-01 [HIPAA 164.312(a)(2)(iv)]` (19 passed, 1 failed). The `main` ruleset requires the gate, so GitHub blocked the merge; the PR is closed unmerged. (An earlier attempt, #2, edited a hand-built plan fixture rather than Terraform. #4 replaces it as the real test.)
+
+One finding from that first full run: its retention step showed the vault's default retention was **1 day**. The check passed because a lock existed, but the evidence would have been deletable two days later. I moved the default retention into Terraform at 365 days, added a GAP-09 rule that rejects anything shorter, and made the pipeline fail when a stored object's lock ends less than 365 days out. Evidence from runs before that fix carries the original 1-day lock.
 
 ## Trade-offs
 
 - **API throttling stands in for reserved concurrency.** The sandbox account's Lambda concurrency quota leaves no room for a reservation without dropping below AWS's unreserved minimum. Throttling bounds load at the front door but does not stop other functions in the account from starving this one. OSCAL marks 164.308(a)(1)(ii)(D) as `partial` for this reason.
-- **The evidence vault is referenced, not created, by this Terraform.** Object Lock has to be enabled when a bucket is created, and the Lab 2.5 vault already had it. Terraform manages its bucket policy; the pipeline checks Object Lock and per-object retention on every run instead of trusting configuration drift not to happen.
+- **The evidence vault is referenced, not created, by this Terraform.** Object Lock has to be enabled when a bucket is created, and the Lab 2.5 vault already had it. Terraform manages its bucket policy and default retention, and the pipeline still reads the retention on every uploaded object rather than trusting the configuration.
 - **The production role is still broad.** It has service-level wildcards (`ec2:*`, `s3:*`, ...) on `*` so Terraform can manage the stack. Separating plan from apply and gating apply behind approval limits who can use it, but the permissions themselves need scoping.
-- **GOVERNANCE retention is not a six-year retention.** Fine for proving the mechanism; not what HIPAA documentation retention expects.
+- **365 days in GOVERNANCE mode is not six years in COMPLIANCE mode.** Enough to prove the mechanism and survive grading; not what HIPAA documentation retention expects. OSCAL marks 164.316(b)(2)(i) as `partial`.
 
 ## What I would do with another sprint
 

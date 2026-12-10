@@ -521,7 +521,7 @@
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a017",
                 "control-id": "hipaa-164.312-c--1",
-                "description": "Compliance evidence is written to an S3 Object Lock vault (GOVERNANCE mode default retention, versioned, encrypted, public access blocked). The vault policy denies non-TLS access and bucket deletion. Each pipeline run verifies Object Lock retention on the uploaded objects and fails if it is missing.",
+                "description": "Compliance evidence is written to an S3 Object Lock vault (versioned, encrypted, public access blocked) whose default retention, 365 days in GOVERNANCE mode, is set by Terraform. The vault policy denies non-TLS access and bucket deletion. Each pipeline run reads the retention on every uploaded object and fails if it is missing or shorter than the configured period.",
                 "props": [
                   {
                     "name": "gap-id",
@@ -536,6 +536,11 @@
                   {
                     "name": "terraform-address",
                     "value": "data.aws_iam_policy_document.evidence_vault",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_s3_bucket_object_lock_configuration.evidence_vault",
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
@@ -568,7 +573,7 @@
                     "rel": "reference"
                   }
                 ],
-                "remarks": "The vault bucket was created in Lab 2.5 with Object Lock enabled at creation and is referenced, not recreated, by this Terraform. Its Object Lock configuration is captured in vault-object-lock.json inside every evidence bundle."
+                "remarks": "The vault bucket was created in Lab 2.5 with Object Lock enabled at creation and is referenced, not recreated, by this Terraform; its bucket policy and default retention are Terraform-managed. Its Object Lock configuration is captured in vault-object-lock.json inside every evidence bundle."
               },
               {
                 "uuid": "9e4a2d17-6c3b-4f80-a5d2-38e1b7c04f93",
@@ -614,11 +619,16 @@
               {
                 "uuid": "c71e5a90-3b2d-4e8f-9a16-d45f02b8e3c7",
                 "control-id": "hipaa-164.316-b--2--i",
-                "description": "Pipeline evidence is retained under S3 Object Lock in GOVERNANCE mode, and the vault policy blocks bucket deletion.",
+                "description": "Every evidence object is locked on write for 365 days in GOVERNANCE mode by the vault default retention, the vault policy blocks bucket deletion, and the GAP-09 policy blocks any change that drops retention below 365 days.",
                 "props": [
                   {
                     "name": "gap-id",
                     "value": "GAP-09",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_s3_bucket_object_lock_configuration.evidence_vault",
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
@@ -656,7 +666,7 @@
                     "rel": "reference"
                   }
                 ],
-                "remarks": "GOVERNANCE mode lets a principal with s3:BypassGovernanceRetention shorten retention, and the vault's default retention period has not been set to the six years HIPAA expects for documentation. The configured period is recorded in vault-object-lock.json in every bundle. Production would use COMPLIANCE mode with six-year retention in a separate evidence account."
+                "remarks": "365 days is short of the six years HIPAA expects for documentation, and GOVERNANCE mode lets a principal with s3:BypassGovernanceRetention shorten it. Production would use COMPLIANCE mode with six-year retention in a separate evidence account."
               }
             ]
           }

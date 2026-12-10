@@ -242,6 +242,8 @@ jobs:
       - name: Verify retention on the stored objects
         run: |
           set -euo pipefail
+          # Allow a little slack for clock skew, but a 1-day lock must fail.
+          MIN_UNTIL=$(date -u -d "+364 days" +%s)
           for f in evidence-bundle.tar.gz evidence-bundle.sigstore.json evidence-bundle.tar.gz.sha256; do
             KEY="runs/${GITHUB_RUN_ID}/$f"
             RET=$(aws s3api get-object-retention --bucket "$EVIDENCE_BUCKET" --key "$KEY" --output json)
@@ -249,6 +251,10 @@ jobs:
             UNTIL=$(echo "$RET" | jq -r '.Retention.RetainUntilDate // empty')
             if [ -z "$MODE" ] || [ -z "$UNTIL" ]; then
               echo "::error::No Object Lock retention on s3://$EVIDENCE_BUCKET/$KEY"
+              exit 1
+            fi
+            if [ "$(date -u -d "$UNTIL" +%s)" -lt "$MIN_UNTIL" ]; then
+              echo "::error::Retention on s3://$EVIDENCE_BUCKET/$KEY ends $UNTIL, under 365 days"
               exit 1
             fi
             echo "$KEY  mode=$MODE  retain-until=$UNTIL"

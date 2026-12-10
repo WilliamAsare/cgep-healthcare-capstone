@@ -28,7 +28,7 @@ scripts/validate-oscal.sh
 **Evidence chain.** Pick any successful run of the pipeline on `main`. With read access to the vault:
 
 ```bash
-scripts/verify-evidence.sh latest        # or a run ID, e.g. 48468019786
+scripts/verify-evidence.sh latest        # or a specific run ID
 ```
 
 It recomputes the bundle's SHA-256, verifies the Cosign signature against the public Sigstore log (certificate identity must be this repo's `grc-gate.yml` on `refs/heads/main`), checks S3 Object Lock retention on the stored object, and prints `CHAIN INTACT`.
