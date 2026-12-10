@@ -2,8 +2,9 @@
 # title: GAP-09 (baseline) Evidence vault bucket policy
 # description: >
 #   Baseline control added beyond the starter's eight gaps. The evidence
-#   vault must refuse non-TLS access and block bucket deletion, so pipeline
-#   evidence cannot be read in clear text or removed wholesale.
+#   vault must refuse non-TLS access, block bucket deletion, and lock every
+#   new object for at least 365 days, so pipeline evidence cannot be read
+#   in clear text, removed wholesale, or quietly expire.
 # custom:
 #   framework: HIPAA Security Rule
 #   controls:
@@ -12,7 +13,9 @@
 #   severity: high
 #   remediation: >
 #     Keep DenyInsecureTransport and DenyBucketDeletion statements in
-#     data.aws_iam_policy_document.evidence_vault.
+#     data.aws_iam_policy_document.evidence_vault, and keep
+#     aws_s3_bucket_object_lock_configuration.evidence_vault with a default
+#     retention of at least 365 days in GOVERNANCE or COMPLIANCE mode.
 package compliance.hipaa.gap09
 
 import data.compliance.lib.plan
@@ -49,4 +52,27 @@ deny contains msg_tls if {
 deny contains msg_delete if {
 	some policy in vault_policies
 	not has_delete_deny(policy)
+}
+
+msg_retention := "GAP-09 [HIPAA 164.316(b)(2)(i)]: Evidence vault must lock new objects for at least 365 days (GOVERNANCE or COMPLIANCE). Fix: keep aws_s3_bucket_object_lock_configuration.evidence_vault with default_retention days >= 365."
+
+min_retention_days := 365
+
+lock_changes := plan.changes("aws_s3_bucket_object_lock_configuration", "evidence_vault")
+
+retention_days(dr) := object.get(dr, "days", 0) if object.get(dr, "days", 0) > 0
+
+retention_days(dr) := dr.years * 365 if object.get(dr, "years", 0) > 0
+
+has_retention if {
+	some r in lock_changes
+	some rule in object.get(r.change.after, "rule", [])
+	some dr in object.get(rule, "default_retention", [])
+	dr.mode in {"GOVERNANCE", "COMPLIANCE"}
+	retention_days(dr) >= min_retention_days
+}
+
+deny contains msg_retention if {
+	count(plan.changes("aws_s3_bucket_policy", "evidence_vault")) > 0
+	not has_retention
 }
