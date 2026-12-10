@@ -34,3 +34,13 @@ output "cloudtrail_arn" {
   value       = aws_cloudtrail.management.arn
   description = "Multi-region CloudTrail management event trail."
 }
+
+output "cloudtrail_bucket" {
+  value       = aws_s3_bucket.cloudtrail.id
+  description = "Dedicated bucket receiving CloudTrail management event logs."
+}
+
+output "kms_key_arn" {
+  value       = aws_kms_key.phi.arn
+  description = "Customer-managed KMS key protecting PHI in DynamoDB and S3."
+}

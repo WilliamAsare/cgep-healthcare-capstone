@@ -2,11 +2,11 @@
   "catalog": {
     "uuid": "efbc5d29-c516-4e11-8dc7-3fe19f4a014e",
     "metadata": {
-      "title": "HIPAA Security Rule Control References",
-      "last-modified": "2026-12-09T00:00:00Z",
-      "version": "1.0.0",
+      "title": "HIPAA Security Rule (45 CFR Part 164 Subpart C) - Capstone Reference Catalog",
+      "last-modified": "2026-12-10T00:00:00Z",
+      "version": "1.1.0",
       "oscal-version": "1.1.2",
-      "remarks": "A focused reference catalog for the HIPAA Security Rule provisions mapped by this capstone. It is not a complete reproduction of the HIPAA Security Rule."
+      "remarks": "Focused catalog covering only the HIPAA Security Rule provisions this capstone maps. Statements paraphrase 45 CFR 164.308, 164.312 and 164.316; the regulation itself is authoritative."
     },
     "groups": [
       {
@@ -14,79 +14,172 @@
         "title": "HIPAA Security Rule",
         "controls": [
           {
-            "id": "hipaa-164.312-a--2--iv",
-            "title": "Encryption and Decryption",
+            "id": "hipaa-164.308-a--1--ii--d",
+            "title": "Information System Activity Review",
+            "props": [
+              {
+                "name": "label",
+                "value": "164.308(a)(1)(ii)(D)"
+              }
+            ],
             "parts": [
               {
-                "id": "statement",
+                "id": "hipaa-164.308-a--1--ii--d_smt",
                 "name": "statement",
-                "prose": "Reference to HIPAA Security Rule provision 164.312(a)(2)(iv). Consult the official regulation for the complete requirement."
+                "prose": "Regularly review records of information system activity, such as audit logs, access reports, and security incident tracking reports."
               }
             ]
           },
           {
-            "id": "hipaa-164.312-e--1",
-            "title": "Transmission Security",
+            "id": "hipaa-164.308-a--4",
+            "title": "Information Access Management",
+            "props": [
+              {
+                "name": "label",
+                "value": "164.308(a)(4)"
+              }
+            ],
             "parts": [
               {
-                "id": "statement",
+                "id": "hipaa-164.308-a--4_smt",
                 "name": "statement",
-                "prose": "Reference to HIPAA Security Rule provision 164.312(e)(1). Consult the official regulation for the complete requirement."
+                "prose": "Implement policies and procedures for authorizing access to electronic protected health information."
               }
             ]
           },
           {
             "id": "hipaa-164.308-a--7",
             "title": "Contingency Plan",
-            "parts": [
+            "props": [
               {
-                "id": "statement",
-                "name": "statement",
-                "prose": "Reference to HIPAA Security Rule provision 164.308(a)(7). Consult the official regulation for the complete requirement."
+                "name": "label",
+                "value": "164.308(a)(7)"
               }
-            ]
-          },
-          {
-            "id": "hipaa-164.308-a--1",
-            "title": "Security Management Process",
+            ],
             "parts": [
               {
-                "id": "statement",
+                "id": "hipaa-164.308-a--7_smt",
                 "name": "statement",
-                "prose": "Reference to HIPAA Security Rule provision 164.308(a)(1). Consult the official regulation for the complete requirement."
+                "prose": "Establish policies and procedures for responding to an emergency or other occurrence that damages systems containing electronic protected health information, including data backup and recovery."
               }
             ]
           },
           {
             "id": "hipaa-164.312-a--1",
             "title": "Access Control",
+            "props": [
+              {
+                "name": "label",
+                "value": "164.312(a)(1)"
+              }
+            ],
             "parts": [
               {
-                "id": "statement",
+                "id": "hipaa-164.312-a--1_smt",
                 "name": "statement",
-                "prose": "Reference to HIPAA Security Rule provision 164.312(a)(1). Consult the official regulation for the complete requirement."
+                "prose": "Implement technical policies and procedures that allow access to electronic protected health information only to persons or software programs that have been granted access rights."
+              }
+            ]
+          },
+          {
+            "id": "hipaa-164.312-a--2--iv",
+            "title": "Encryption and Decryption",
+            "props": [
+              {
+                "name": "label",
+                "value": "164.312(a)(2)(iv)"
+              }
+            ],
+            "parts": [
+              {
+                "id": "hipaa-164.312-a--2--iv_smt",
+                "name": "statement",
+                "prose": "Implement a mechanism to encrypt and decrypt electronic protected health information."
               }
             ]
           },
           {
             "id": "hipaa-164.312-b",
             "title": "Audit Controls",
+            "props": [
+              {
+                "name": "label",
+                "value": "164.312(b)"
+              }
+            ],
             "parts": [
               {
-                "id": "statement",
+                "id": "hipaa-164.312-b_smt",
                 "name": "statement",
-                "prose": "Reference to HIPAA Security Rule provision 164.312(b). Consult the official regulation for the complete requirement."
+                "prose": "Implement hardware, software, and procedural mechanisms that record and examine activity in information systems that contain or use electronic protected health information."
               }
             ]
           },
           {
             "id": "hipaa-164.312-c--1",
             "title": "Integrity",
+            "props": [
+              {
+                "name": "label",
+                "value": "164.312(c)(1)"
+              }
+            ],
             "parts": [
               {
-                "id": "statement",
+                "id": "hipaa-164.312-c--1_smt",
                 "name": "statement",
-                "prose": "Reference to HIPAA Security Rule provision 164.312(c)(1). Consult the official regulation for the complete requirement."
+                "prose": "Implement policies and procedures to protect electronic protected health information from improper alteration or destruction."
+              }
+            ]
+          },
+          {
+            "id": "hipaa-164.312-c--2",
+            "title": "Mechanism to Authenticate Electronic Protected Health Information",
+            "props": [
+              {
+                "name": "label",
+                "value": "164.312(c)(2)"
+              }
+            ],
+            "parts": [
+              {
+                "id": "hipaa-164.312-c--2_smt",
+                "name": "statement",
+                "prose": "Implement electronic mechanisms to corroborate that electronic protected health information has not been altered or destroyed in an unauthorized manner."
+              }
+            ]
+          },
+          {
+            "id": "hipaa-164.312-e--1",
+            "title": "Transmission Security",
+            "props": [
+              {
+                "name": "label",
+                "value": "164.312(e)(1)"
+              }
+            ],
+            "parts": [
+              {
+                "id": "hipaa-164.312-e--1_smt",
+                "name": "statement",
+                "prose": "Implement technical security measures to guard against unauthorized access to electronic protected health information that is being transmitted over an electronic communications network."
+              }
+            ]
+          },
+          {
+            "id": "hipaa-164.316-b--2--i",
+            "title": "Time Limit (Documentation Retention)",
+            "props": [
+              {
+                "name": "label",
+                "value": "164.316(b)(2)(i)"
+              }
+            ],
+            "parts": [
+              {
+                "id": "hipaa-164.316-b--2--i_smt",
+                "name": "statement",
+                "prose": "Retain required documentation for six years from the date of its creation or the date when it last was in effect, whichever is later."
               }
             ]
           }

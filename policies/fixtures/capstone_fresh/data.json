@@ -1,0 +1,571 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.17.2",
+  "resource_changes": [
+    {
+      "address": "aws_s3_bucket.uploads",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "uploads",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "force_destroy": false
+        },
+        "after_unknown": {
+          "bucket": true,
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket_server_side_encryption_configuration.uploads",
+      "mode": "managed",
+      "type": "aws_s3_bucket_server_side_encryption_configuration",
+      "name": "uploads",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "rule": [
+            {
+              "bucket_key_enabled": true
+            }
+          ]
+        },
+        "after_unknown": {
+          "bucket": true,
+          "rule": [
+            {
+              "apply_server_side_encryption_by_default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket_versioning.uploads",
+      "mode": "managed",
+      "type": "aws_s3_bucket_versioning",
+      "name": "uploads",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "versioning_configuration": [
+            {
+              "status": "Enabled"
+            }
+          ]
+        },
+        "after_unknown": {
+          "bucket": true
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket_policy.uploads_tls",
+      "mode": "managed",
+      "type": "aws_s3_bucket_policy",
+      "name": "uploads_tls",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {},
+        "after_unknown": {
+          "bucket": true,
+          "policy": true
+        }
+      }
+    },
+    {
+      "address": "aws_dynamodb_table.intake",
+      "mode": "managed",
+      "type": "aws_dynamodb_table",
+      "name": "intake",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "billing_mode": "PAY_PER_REQUEST",
+          "server_side_encryption": [
+            {
+              "enabled": true
+            }
+          ]
+        },
+        "after_unknown": {
+          "name": true,
+          "server_side_encryption": [
+            {
+              "kms_key_arn": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "aws_iam_role_policy.lambda_inline",
+      "mode": "managed",
+      "type": "aws_iam_role_policy",
+      "name": "lambda_inline",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "intake-least-privilege"
+        },
+        "after_unknown": {
+          "policy": true,
+          "role": true
+        }
+      }
+    },
+    {
+      "address": "aws_lambda_function.intake",
+      "mode": "managed",
+      "type": "aws_lambda_function",
+      "name": "intake",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "handler": "handler.handler",
+          "runtime": "python3.12",
+          "reserved_concurrent_executions": -1,
+          "tracing_config": [
+            {
+              "mode": "Active"
+            }
+          ],
+          "dead_letter_config": [
+            {}
+          ],
+          "vpc_config": [
+            {}
+          ]
+        },
+        "after_unknown": {
+          "function_name": true,
+          "dead_letter_config": [
+            {
+              "target_arn": true
+            }
+          ],
+          "vpc_config": [
+            {
+              "subnet_ids": true,
+              "security_group_ids": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "aws_apigatewayv2_stage.default",
+      "mode": "managed",
+      "type": "aws_apigatewayv2_stage",
+      "name": "default",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "$default",
+          "access_log_settings": [
+            {
+              "format": "{\"requestId\":\"$context.requestId\"}"
+            }
+          ],
+          "default_route_settings": [
+            {
+              "throttling_rate_limit": 50,
+              "throttling_burst_limit": 100
+            }
+          ]
+        },
+        "after_unknown": {
+          "api_id": true,
+          "access_log_settings": [
+            {
+              "destination_arn": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "aws_cloudtrail.management",
+      "mode": "managed",
+      "type": "aws_cloudtrail",
+      "name": "management",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "is_multi_region_trail": true,
+          "enable_logging": true,
+          "enable_log_file_validation": true,
+          "event_selector": [
+            {
+              "read_write_type": "All",
+              "include_management_events": true
+            }
+          ]
+        },
+        "after_unknown": {
+          "s3_bucket_name": true
+        }
+      }
+    }
+  ],
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_s3_bucket.uploads",
+          "mode": "managed",
+          "type": "aws_s3_bucket",
+          "name": "uploads",
+          "provider_config_key": "aws",
+          "expressions": {
+            "bucket": {
+              "references": [
+                "local.name_prefix",
+                "local.suffix"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_s3_bucket_server_side_encryption_configuration.uploads",
+          "mode": "managed",
+          "type": "aws_s3_bucket_server_side_encryption_configuration",
+          "name": "uploads",
+          "provider_config_key": "aws",
+          "expressions": {
+            "bucket": {
+              "references": [
+                "aws_s3_bucket.uploads.id",
+                "aws_s3_bucket.uploads"
+              ]
+            },
+            "rule": [
+              {
+                "bucket_key_enabled": {
+                  "constant_value": true
+                },
+                "apply_server_side_encryption_by_default": [
+                  {
+                    "sse_algorithm": {
+                      "constant_value": "aws:kms"
+                    },
+                    "kms_master_key_id": {
+                      "references": [
+                        "aws_kms_key.phi.arn",
+                        "aws_kms_key.phi"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "address": "aws_s3_bucket_versioning.uploads",
+          "mode": "managed",
+          "type": "aws_s3_bucket_versioning",
+          "name": "uploads",
+          "provider_config_key": "aws",
+          "expressions": {
+            "bucket": {
+              "references": [
+                "aws_s3_bucket.uploads.id",
+                "aws_s3_bucket.uploads"
+              ]
+            },
+            "versioning_configuration": [
+              {
+                "status": {
+                  "constant_value": "Enabled"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "address": "aws_s3_bucket_policy.uploads_tls",
+          "mode": "managed",
+          "type": "aws_s3_bucket_policy",
+          "name": "uploads_tls",
+          "provider_config_key": "aws",
+          "expressions": {
+            "bucket": {
+              "references": [
+                "aws_s3_bucket.uploads.id",
+                "aws_s3_bucket.uploads"
+              ]
+            },
+            "policy": {
+              "references": [
+                "data.aws_iam_policy_document.uploads_tls.json",
+                "data.aws_iam_policy_document.uploads_tls"
+              ]
+            }
+          }
+        },
+        {
+          "address": "data.aws_iam_policy_document.uploads_tls",
+          "mode": "data",
+          "type": "aws_iam_policy_document",
+          "name": "uploads_tls",
+          "provider_config_key": "aws",
+          "expressions": {
+            "statement": [
+              {
+                "effect": {
+                  "constant_value": "Deny"
+                },
+                "actions": {
+                  "constant_value": [
+                    "s3:*"
+                  ]
+                },
+                "resources": {
+                  "references": [
+                    "aws_s3_bucket.x.arn"
+                  ]
+                },
+                "condition": [
+                  {
+                    "test": {
+                      "constant_value": "Bool"
+                    },
+                    "variable": {
+                      "constant_value": "aws:SecureTransport"
+                    },
+                    "values": {
+                      "constant_value": [
+                        "false"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "address": "aws_dynamodb_table.intake",
+          "mode": "managed",
+          "type": "aws_dynamodb_table",
+          "name": "intake",
+          "provider_config_key": "aws",
+          "expressions": {
+            "server_side_encryption": [
+              {
+                "enabled": {
+                  "constant_value": true
+                },
+                "kms_key_arn": {
+                  "references": [
+                    "aws_kms_key.phi.arn",
+                    "aws_kms_key.phi"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "address": "aws_iam_role_policy.lambda_inline",
+          "mode": "managed",
+          "type": "aws_iam_role_policy",
+          "name": "lambda_inline",
+          "provider_config_key": "aws",
+          "expressions": {
+            "name": {
+              "constant_value": "intake-least-privilege"
+            },
+            "policy": {
+              "references": [
+                "data.aws_iam_policy_document.lambda_inline.json",
+                "data.aws_iam_policy_document.lambda_inline"
+              ]
+            }
+          }
+        },
+        {
+          "address": "data.aws_iam_policy_document.lambda_inline",
+          "mode": "data",
+          "type": "aws_iam_policy_document",
+          "name": "lambda_inline",
+          "provider_config_key": "aws",
+          "expressions": {
+            "statement": [
+              {
+                "effect": {
+                  "constant_value": "Allow"
+                },
+                "actions": {
+                  "constant_value": [
+                    "dynamodb:PutItem"
+                  ]
+                },
+                "resources": {
+                  "references": [
+                    "aws_s3_bucket.x.arn"
+                  ]
+                }
+              },
+              {
+                "effect": {
+                  "constant_value": "Allow"
+                },
+                "actions": {
+                  "constant_value": [
+                    "s3:PutObject"
+                  ]
+                },
+                "resources": {
+                  "references": [
+                    "aws_s3_bucket.x.arn"
+                  ]
+                }
+              },
+              {
+                "effect": {
+                  "constant_value": "Allow"
+                },
+                "actions": {
+                  "constant_value": [
+                    "kms:Decrypt",
+                    "kms:GenerateDataKey",
+                    "kms:DescribeKey"
+                  ]
+                },
+                "resources": {
+                  "references": [
+                    "aws_s3_bucket.x.arn"
+                  ]
+                }
+              },
+              {
+                "effect": {
+                  "constant_value": "Allow"
+                },
+                "actions": {
+                  "constant_value": [
+                    "sqs:SendMessage"
+                  ]
+                },
+                "resources": {
+                  "references": [
+                    "aws_s3_bucket.x.arn"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "address": "aws_lambda_function.intake",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "intake",
+          "provider_config_key": "aws",
+          "expressions": {
+            "dead_letter_config": [
+              {
+                "target_arn": {
+                  "references": [
+                    "aws_sqs_queue.lambda_dlq.arn",
+                    "aws_sqs_queue.lambda_dlq"
+                  ]
+                }
+              }
+            ],
+            "tracing_config": [
+              {
+                "mode": {
+                  "constant_value": "Active"
+                }
+              }
+            ],
+            "vpc_config": [
+              {
+                "subnet_ids": {
+                  "references": [
+                    "aws_subnet.private"
+                  ]
+                },
+                "security_group_ids": {
+                  "references": [
+                    "aws_security_group.lambda.id",
+                    "aws_security_group.lambda"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "address": "aws_apigatewayv2_stage.default",
+          "mode": "managed",
+          "type": "aws_apigatewayv2_stage",
+          "name": "default",
+          "provider_config_key": "aws",
+          "expressions": {
+            "access_log_settings": [
+              {
+                "destination_arn": {
+                  "references": [
+                    "aws_cloudwatch_log_group.api_access.arn",
+                    "aws_cloudwatch_log_group.api_access"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "address": "aws_cloudtrail.management",
+          "mode": "managed",
+          "type": "aws_cloudtrail",
+          "name": "management",
+          "provider_config_key": "aws",
+          "expressions": {
+            "s3_bucket_name": {
+              "references": [
+                "aws_s3_bucket.cloudtrail.id",
+                "aws_s3_bucket.cloudtrail"
+              ]
+            },
+            "is_multi_region_trail": {
+              "constant_value": true
+            }
+          }
+        }
+      ]
+    }
+  }
+}

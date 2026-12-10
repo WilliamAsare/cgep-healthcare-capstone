@@ -1,5 +1,13 @@
-
 name: CGE-P Healthcare GRC Pipeline
+
+# One workflow, five named stages:
+#   1. Plan  ->  2. Policy check  ->  3. Apply  ->  4. Sign  ->  5. Upload
+#
+# Pull requests run stages 1-2 against a real Terraform plan of the PR's
+# code. A HIPAA policy violation fails the job, and branch protection on
+# main blocks the merge. Pushes to main run 1-2 again, then wait for the
+# "production" environment approval before 3-5 run on the exact plan file
+# that passed the gate.
 
 on:
   push:
@@ -11,63 +19,18 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: healthcare-grc-deployment
-  cancel-in-progress: false
-
 env:
   AWS_REGION: us-east-1
   TF_IN_AUTOMATION: true
   TF_VERSION: 1.17.2
+  OPA_VERSION: 1.23.2
+  CONFTEST_VERSION: 0.56.0
   EVIDENCE_BUCKET: cgep-lab-grc-evidence-vault-b0851804
 
 jobs:
-  pull-request-policy:
-    name: Pull Request Policy Gate
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Configure Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-
-      - name: Initialize Terraform without AWS backend
-        run: terraform -chdir=terraform init -backend=false -input=false
-
-      - name: Terraform format check
-        run: terraform -chdir=terraform fmt -check -recursive
-
-      - name: Terraform validation
-        run: terraform -chdir=terraform validate
-
-      - name: Install OPA
-        uses: open-policy-agent/setup-opa@v2
-        with:
-          version: latest
-
-      - name: Run HIPAA policy tests
-        run: opa test policies/ -v
-
-      - name: Install Conftest
-        run: |
-          curl -fsSL https://github.com/open-policy-agent/conftest/releases/download/v0.56.0/conftest_0.56.0_Linux_x86_64.tar.gz -o /tmp/conftest.tar.gz
-          tar -xzf /tmp/conftest.tar.gz -C /tmp
-          sudo install /tmp/conftest /usr/local/bin/conftest
-
-      - name: Test Terraform plan against HIPAA policies
-        run: conftest test terraform/fixtures/gap01-compliant-plan.json -p policies --all-namespaces
-
   plan-and-policy:
-    name: Terraform Plan and Policy Gate
+    name: Plan and HIPAA policy gate
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
       id-token: write
@@ -80,99 +43,98 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
 
-      - name: Configure AWS credentials
+      - name: Configure AWS credentials (read-only plan role)
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Verify AWS identity
-        run: aws sts get-caller-identity
-
-      - name: Initialize Terraform
-        run: terraform -chdir=terraform init
-
-      - name: Terraform format check
-        run: terraform -chdir=terraform fmt -check -recursive
-
-      - name: Terraform validation
-        run: terraform -chdir=terraform validate
-
-      - name: Install OPA
-        uses: open-policy-agent/setup-opa@v2
-        with:
-          version: latest
-
-      - name: Run Rego unit tests
-        run: opa test policies/ -v
-
-      - name: Install Conftest
+      - name: Terraform init, format and validate
         run: |
-          curl -fsSL \
-            https://github.com/open-policy-agent/conftest/releases/download/v0.56.0/conftest_0.56.0_Linux_x86_64.tar.gz \
-            -o /tmp/conftest.tar.gz
-          tar -xzf /tmp/conftest.tar.gz -C /tmp
+          terraform -chdir=terraform init -input=false
+          terraform -chdir=terraform fmt -check -recursive
+          terraform -chdir=terraform validate
+
+      - name: Install OPA and Conftest
+        run: |
+          curl -fsSL -o /tmp/opa "https://github.com/open-policy-agent/opa/releases/download/v${OPA_VERSION}/opa_linux_amd64_static"
+          sudo install /tmp/opa /usr/local/bin/opa
+          curl -fsSL "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C /tmp conftest
           sudo install /tmp/conftest /usr/local/bin/conftest
-          conftest --version
+          opa version && conftest --version
 
-      - name: Package Lambda handler
+      - name: Policy unit and regression tests
         run: |
-          python - <<'PYTHON'
-          from pathlib import Path
-          from zipfile import ZipFile, ZIP_DEFLATED
+          mkdir -p evidence
+          opa test policies/ -v | tee evidence/opa-test-results.txt
 
-          source = Path("terraform/lambda/handler.py")
-          target = Path("terraform/lambda/handler.zip")
-
-          if not source.is_file():
-              raise SystemExit(f"Lambda source missing: {source}")
-
-          with ZipFile(target, "w", ZIP_DEFLATED) as archive:
-              archive.write(source, arcname="handler.py")
-
-          print(f"Created {target}")
-          PYTHON
-
-      - name: Generate Terraform plan
-        run: terraform -chdir=terraform plan -out=tfplan
-
-      - name: Export Terraform plan JSON
-        run: terraform -chdir=terraform show -json tfplan > terraform/plan.json
-
-      - name: Run HIPAA Conftest gate
-        run: conftest test terraform/plan.json -p policies --all-namespaces
-
-      - name: Generate plan summary
+      - name: Validate OSCAL with trestle
         run: |
-          jq '{
-            terraform_version: .terraform_version,
-            format_version: .format_version,
-            resource_changes: [
-              .resource_changes[]? |
-              {
-                address: .address,
-                actions: .change.actions
-              }
-            ]
-          }' terraform/plan.json > terraform/plan-summary.json
+          pip install --quiet compliance-trestle
+          scripts/validate-oscal.sh | tee evidence/oscal-validation.txt
 
-      - name: Upload reviewed plan
+      - name: "1. Plan"
+        run: |
+          # data.archive_file builds terraform/lambda/handler.zip during plan;
+          # the apply job receives that same zip with the saved plan.
+          terraform -chdir=terraform plan -input=false -lock-timeout=5m -out=tfplan
+          terraform -chdir=terraform show -json tfplan > evidence/plan.json
+
+      - name: "2. Policy check (Conftest, fails closed)"
+        run: |
+          set -o pipefail
+          conftest test evidence/plan.json -p policies --all-namespaces --output json > evidence/conftest-results.json || GATE=failed
+          conftest test evidence/plan.json -p policies --all-namespaces --no-color | tee evidence/conftest-results.txt || true
+
+          {
+            echo "## HIPAA policy gate"
+            echo '```'
+            cat evidence/conftest-results.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${GATE:-passed}" = "failed" ]; then
+            echo "::error::HIPAA policy gate failed. Apply is blocked. See the job summary for the control IDs."
+            exit 1
+          fi
+
+      - name: Upload gate results
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: reviewed-terraform-plan
+          name: policy-gate-results
+          path: |
+            evidence/conftest-results.json
+            evidence/conftest-results.txt
+            evidence/opa-test-results.txt
+            evidence/oscal-validation.txt
+          retention-days: 30
+
+      - name: Hand the gated plan to the apply job
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gated-terraform-plan
           path: |
             terraform/tfplan
-            terraform/plan-summary.json
             terraform/lambda/handler.zip
+            evidence/plan.json
+            evidence/conftest-results.json
+            evidence/opa-test-results.txt
+            evidence/oscal-validation.txt
           retention-days: 1
 
-  approved-apply-and-evidence:
-    name: Approved Apply and Evidence Signing
+  apply-sign-upload:
+    name: Apply, sign and upload evidence
     needs: plan-and-policy
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
     environment: production
+    concurrency:
+      group: healthcare-grc-apply
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
@@ -185,124 +147,116 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
 
-      - name: Configure AWS credentials
+      - name: Configure AWS credentials (production role)
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_PRODUCTION_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Verify AWS identity
-        run: aws sts get-caller-identity
-
-      - name: Initialize Terraform
-        run: terraform -chdir=terraform init
-
-      - name: Download reviewed plan
+      - name: Download the gated plan
         uses: actions/download-artifact@v4
         with:
-          name: reviewed-terraform-plan
-          path: terraform
+          name: gated-terraform-plan
+          path: .
 
-      - name: Apply reviewed plan
-        run: terraform -chdir=terraform apply -auto-approve tfplan
+      - name: "3. Apply (the exact plan that passed the gate)"
+        run: |
+          mkdir -p evidence
+          terraform -chdir=terraform init -input=false
+          terraform -chdir=terraform apply -input=false -no-color tfplan | tee evidence/apply.log
+
+      - name: Build evidence bundle
+        run: |
+          cd evidence
+
+          aws s3api get-object-lock-configuration --bucket "$EVIDENCE_BUCKET" > vault-object-lock.json
+          jq '{terraform_version, resource_changes: [.resource_changes[]? | {address, actions: .change.actions}]}' \
+            plan.json > plan-summary.json
+
+          jq -n \
+            --arg framework "HIPAA Security Rule" \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg commit "$GITHUB_SHA" \
+            --arg run_id "$GITHUB_RUN_ID" \
+            --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg actor "$GITHUB_ACTOR" \
+            --arg created_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg bucket "$EVIDENCE_BUCKET" \
+            --arg prefix "runs/$GITHUB_RUN_ID/" \
+            --slurpfile gate conftest-results.json \
+            --slurpfile lock vault-object-lock.json \
+            '{
+              framework: $framework, repository: $repository, commit: $commit,
+              run_id: $run_id, run_attempt: $run_attempt, actor: $actor, created_at: $created_at,
+              policy_gate: {
+                result: "passed",
+                tests:    ([$gate[0][] | .successes] | add),
+                failures: ([$gate[0][] | (.failures // []) | length] | add)
+              },
+              vault: {bucket: $bucket, prefix: $prefix, object_lock: $lock[0].ObjectLockConfiguration},
+              signature: "cosign keyless (GitHub OIDC, Sigstore Rekor)"
+            }' > receipt.json
+
+          sha256sum plan.json plan-summary.json conftest-results.json opa-test-results.txt \
+            oscal-validation.txt apply.log vault-object-lock.json receipt.json > MANIFEST.sha256
+
+          tar -czf evidence-bundle.tar.gz \
+            plan.json plan-summary.json conftest-results.json opa-test-results.txt \
+            oscal-validation.txt apply.log vault-object-lock.json receipt.json MANIFEST.sha256
+          cat receipt.json
 
       - name: Install Cosign
         uses: sigstore/cosign-installer@v3.8.2
 
-      - name: Sign plan summary
+      - name: "4. Sign (Cosign keyless via GitHub OIDC)"
         run: |
-          cosign sign-blob \
-            --yes \
-            --bundle terraform/plan-summary.sigstore.json \
-            terraform/plan-summary.json
-
-      - name: Generate evidence receipt
-        shell: bash
-        run: |
-          cat > terraform/receipt.json <<EOF_RECEIPT
-          {
-            "project": "CGE-P Healthcare Capstone",
-            "framework": "HIPAA Security Rule",
-            "workflow": "${GITHUB_WORKFLOW}",
-            "run_id": "${GITHUB_RUN_ID}",
-            "commit": "${GITHUB_SHA}",
-            "evidence_bucket": "${EVIDENCE_BUCKET}",
-            "signature": "Cosign keyless"
-          }
-          EOF_RECEIPT
-
-          (
-            cd terraform
-            sha256sum plan-summary.json plan-summary.sigstore.json > evidence.sha256
-          )
-
-      - name: Create and sign evidence archive
-        shell: bash
-        run: |
-          cd terraform
-
-          tar -czf evidence-bundle.tar.gz \
-            plan-summary.json \
-            plan-summary.sigstore.json \
-            receipt.json \
-            evidence.sha256
-
-          cosign sign-blob \
-            --yes \
-            --bundle evidence-bundle.sigstore.json \
-            evidence-bundle.tar.gz
-
-          sha256sum evidence-bundle.tar.gz evidence-bundle.sigstore.json \
-            > evidence-bundle.sha256
-
-      - name: Verify evidence archive
-        shell: bash
-        run: |
-          cd terraform
-
-          sha256sum -c evidence-bundle.sha256
-          sha256sum -c evidence.sha256
+          cd evidence
+          cosign sign-blob --yes --bundle evidence-bundle.sigstore.json evidence-bundle.tar.gz
+          sha256sum evidence-bundle.tar.gz > evidence-bundle.tar.gz.sha256
 
           cosign verify-blob evidence-bundle.tar.gz \
             --bundle evidence-bundle.sigstore.json \
-            --certificate-identity "https://github.com/WilliamAsare/cgep-healthcare-capstone/.github/workflows/grc-gate.yml@refs/heads/main" \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/grc-gate.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 
-      - name: Upload signed evidence
-        shell: bash
+      - name: Publish signed bundle as a run artifact (for reviewers without AWS access)
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-evidence-bundle
+          path: |
+            evidence/evidence-bundle.tar.gz
+            evidence/evidence-bundle.sigstore.json
+            evidence/evidence-bundle.tar.gz.sha256
+          retention-days: 90
+
+      - name: "5. Upload to the Object Lock evidence vault"
         run: |
+          cd evidence
           DEST="s3://${EVIDENCE_BUCKET}/runs/${GITHUB_RUN_ID}"
+          for f in evidence-bundle.tar.gz evidence-bundle.sigstore.json evidence-bundle.tar.gz.sha256 receipt.json; do
+            aws s3 cp "$f" "$DEST/$f"
+          done
 
-          aws s3 cp terraform/evidence-bundle.tar.gz "$DEST/evidence-bundle.tar.gz"
-          aws s3 cp terraform/evidence-bundle.sigstore.json "$DEST/evidence-bundle.sigstore.json"
-          aws s3 cp terraform/evidence-bundle.sha256 "$DEST/evidence-bundle.sha256"
-          aws s3 cp terraform/plan-summary.json "$DEST/plan-summary.json"
-          aws s3 cp terraform/plan-summary.sigstore.json "$DEST/plan-summary.sigstore.json"
-          aws s3 cp terraform/evidence.sha256 "$DEST/evidence.sha256"
-          aws s3 cp terraform/receipt.json "$DEST/receipt.json"
-
-      - name: Verify evidence upload
-        shell: bash
+      - name: Verify retention on the stored objects
         run: |
-          DEST="s3://${EVIDENCE_BUCKET}/runs/${GITHUB_RUN_ID}"
+          set -euo pipefail
+          for f in evidence-bundle.tar.gz evidence-bundle.sigstore.json evidence-bundle.tar.gz.sha256; do
+            KEY="runs/${GITHUB_RUN_ID}/$f"
+            RET=$(aws s3api get-object-retention --bucket "$EVIDENCE_BUCKET" --key "$KEY" --output json)
+            MODE=$(echo "$RET" | jq -r '.Retention.Mode // empty')
+            UNTIL=$(echo "$RET" | jq -r '.Retention.RetainUntilDate // empty')
+            if [ -z "$MODE" ] || [ -z "$UNTIL" ]; then
+              echo "::error::No Object Lock retention on s3://$EVIDENCE_BUCKET/$KEY"
+              exit 1
+            fi
+            echo "$KEY  mode=$MODE  retain-until=$UNTIL"
+          done
 
-          aws s3 ls "$DEST/"
-
-          aws s3api head-object \
-            --bucket "$EVIDENCE_BUCKET" \
-            --key "runs/${GITHUB_RUN_ID}/evidence-bundle.tar.gz"
-
-          aws s3api head-object \
-            --bucket "$EVIDENCE_BUCKET" \
-            --key "runs/${GITHUB_RUN_ID}/evidence-bundle.sigstore.json"
-
-          aws s3api head-object \
-            --bucket "$EVIDENCE_BUCKET" \
-            --key "runs/${GITHUB_RUN_ID}/evidence-bundle.sha256"
-
-      - name: Diagnose GitHub OIDC configuration
-        run: |
-          echo "Repository: $GITHUB_REPOSITORY"
-          echo "Git ref: $GITHUB_REF"
-          echo "Plan role ARN: ${{ vars.AWS_PLAN_ROLE_ARN }}"
+          {
+            echo "## Evidence stored"
+            echo "- Vault: \`s3://${EVIDENCE_BUCKET}/runs/${GITHUB_RUN_ID}/\`"
+            echo "- Bundle SHA-256: \`$(cut -d' ' -f1 evidence/evidence-bundle.tar.gz.sha256)\`"
+            echo "- Verify: \`scripts/verify-evidence.sh ${GITHUB_RUN_ID}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
