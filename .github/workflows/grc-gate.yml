@@ -217,21 +217,9 @@ jobs:
             --bundle terraform/plan-summary.sigstore.json \
             terraform/plan-summary.json
 
-      - name: Create and sign evidence archive
-        run: |
-          cd terraform
-          tar -czf evidence-bundle.tar.gz plan-summary.json plan-summary.sigstore.json receipt.json
-          cosign sign-blob --yes --bundle evidence-bundle.sigstore.json evidence-bundle.tar.gz
-          sha256sum evidence-bundle.tar.gz evidence-bundle.sigstore.json > evidence-bundle.sha256
-          cd ..
-
       - name: Generate evidence receipt
+        shell: bash
         run: |
-          (
-            cd terraform
-            sha256sum plan-summary.json plan-summary.sigstore.json > evidence.sha256
-          )
-
           cat > terraform/receipt.json <<EOF_RECEIPT
           {
             "project": "CGE-P Healthcare Capstone",
@@ -244,18 +232,74 @@ jobs:
           }
           EOF_RECEIPT
 
+          (
+            cd terraform
+            sha256sum plan-summary.json plan-summary.sigstore.json > evidence.sha256
+          )
+
+      - name: Create and sign evidence archive
+        shell: bash
+        run: |
+          cd terraform
+
+          tar -czf evidence-bundle.tar.gz \
+            plan-summary.json \
+            plan-summary.sigstore.json \
+            receipt.json \
+            evidence.sha256
+
+          cosign sign-blob \
+            --yes \
+            --bundle evidence-bundle.sigstore.json \
+            evidence-bundle.tar.gz
+
+          sha256sum evidence-bundle.tar.gz evidence-bundle.sigstore.json \
+            > evidence-bundle.sha256
+
+      - name: Verify evidence archive
+        shell: bash
+        run: |
+          cd terraform
+
+          sha256sum -c evidence-bundle.sha256
+          sha256sum -c evidence.sha256
+
+          cosign verify-blob evidence-bundle.tar.gz \
+            --bundle evidence-bundle.sigstore.json \
+            --certificate-identity "https://github.com/WilliamAsare/cgep-healthcare-capstone/.github/workflows/grc-gate.yml@refs/heads/main" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+
       - name: Upload signed evidence
+        shell: bash
         run: |
           DEST="s3://${EVIDENCE_BUCKET}/runs/${GITHUB_RUN_ID}"
 
+          aws s3 cp terraform/evidence-bundle.tar.gz "$DEST/evidence-bundle.tar.gz"
+          aws s3 cp terraform/evidence-bundle.sigstore.json "$DEST/evidence-bundle.sigstore.json"
+          aws s3 cp terraform/evidence-bundle.sha256 "$DEST/evidence-bundle.sha256"
           aws s3 cp terraform/plan-summary.json "$DEST/plan-summary.json"
           aws s3 cp terraform/plan-summary.sigstore.json "$DEST/plan-summary.sigstore.json"
           aws s3 cp terraform/evidence.sha256 "$DEST/evidence.sha256"
           aws s3 cp terraform/receipt.json "$DEST/receipt.json"
 
       - name: Verify evidence upload
+        shell: bash
         run: |
-          aws s3 ls "s3://${EVIDENCE_BUCKET}/runs/${GITHUB_RUN_ID}/"
+          DEST="s3://${EVIDENCE_BUCKET}/runs/${GITHUB_RUN_ID}"
+
+          aws s3 ls "$DEST/"
+
+          aws s3api head-object \
+            --bucket "$EVIDENCE_BUCKET" \
+            --key "runs/${GITHUB_RUN_ID}/evidence-bundle.tar.gz"
+
+          aws s3api head-object \
+            --bucket "$EVIDENCE_BUCKET" \
+            --key "runs/${GITHUB_RUN_ID}/evidence-bundle.sigstore.json"
+
+          aws s3api head-object \
+            --bucket "$EVIDENCE_BUCKET" \
+            --key "runs/${GITHUB_RUN_ID}/evidence-bundle.sha256"
 
       - name: Diagnose GitHub OIDC configuration
         run: |
