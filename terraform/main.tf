@@ -234,18 +234,8 @@ resource "aws_s3_bucket" "uploads" {
   bucket = "${local.name_prefix}-uploads-${local.suffix}"
 }
 
-resource "aws_s3_bucket_server_side_encryption_configuration" "uploads" {
-  bucket = aws_s3_bucket.uploads.id
-
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm     = "aws:kms"
-      kms_master_key_id = aws_kms_key.phi.arn
-    }
-
-    bucket_key_enabled = true
-  }
-}
+# GAP-01 deliberately re-introduced to prove the policy gate blocks it.
+# This PR must fail and must not be merged.
 
 
 # Uploads bucket protections: SSE-KMS, TLS enforcement, and versioning
