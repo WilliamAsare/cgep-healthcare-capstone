@@ -14,6 +14,8 @@ locals {
 }
 
 resource "aws_s3_bucket" "cloudtrail" {
+  #checkov:skip=CKV_AWS_18:This bucket is the audit log destination; logging it to itself would loop
+  #checkov:skip=CKV_AWS_144:Single-region sandbox; cross-region replication listed under next sprint
   bucket = local.cloudtrail_bucket
 
   tags = {
@@ -40,16 +42,50 @@ resource "aws_s3_bucket_versioning" "cloudtrail" {
   }
 }
 
-# SSE-S3 rather than the PHI CMK: CloudTrail writing into a KMS-encrypted
-# bucket needs a key policy grant for cloudtrail.amazonaws.com, which the
-# PHI key does not have. Log integrity comes from log file validation.
+# Encrypted with the audit CMK, whose key policy grants CloudTrail
+# GenerateDataKey scoped to this account's trails.
+# Move logs to cheaper storage after 90 days and expire old versions.
+resource "aws_s3_bucket_lifecycle_configuration" "cloudtrail" {
+  bucket = aws_s3_bucket.cloudtrail.id
+
+  rule {
+    id     = "archive-logs"
+    status = "Enabled"
+
+    filter {}
+
+    transition {
+      days          = 90
+      storage_class = "GLACIER_IR"
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 365
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.cloudtrail]
+}
+
+resource "aws_s3_bucket_notification" "cloudtrail" {
+  bucket      = aws_s3_bucket.cloudtrail.id
+  eventbridge = true
+}
+
 resource "aws_s3_bucket_server_side_encryption_configuration" "cloudtrail" {
   bucket = aws_s3_bucket.cloudtrail.id
 
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.audit.arn
     }
+
+    bucket_key_enabled = true
   }
 }
 
@@ -135,14 +171,22 @@ resource "aws_s3_bucket_policy" "cloudtrail" {
 resource "aws_cloudtrail" "management" {
   name                          = local.cloudtrail_name
   s3_bucket_name                = aws_s3_bucket.cloudtrail.id
+  kms_key_id                    = aws_kms_key.audit.arn
   include_global_service_events = true
   is_multi_region_trail         = true
   enable_logging                = true
   enable_log_file_validation    = true
 
+  # Management events for the whole account, plus object-level data events
+  # for the PHI uploads bucket (who read or wrote which attachment).
   event_selector {
     read_write_type           = "All"
     include_management_events = true
+
+    data_resource {
+      type   = "AWS::S3::Object"
+      values = ["${aws_s3_bucket.uploads.arn}/"]
+    }
   }
 
   tags = {

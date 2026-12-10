@@ -18,9 +18,9 @@ test: ## Smoke test the deployed API (SigV4-signed: the route requires AWS_IAM a
 	@$(CREDS) && cd terraform && API_URL=$$(terraform output -raw api_url) && \
 		REGION=$$(echo "$$API_URL" | sed -E 's#https://[^.]+\.execute-api\.([^.]+)\..*#\1#') && \
 		echo "POST $$API_URL (SigV4, region $$REGION)" && \
-		curl -sS -X POST "$$API_URL" \
+		printf 'user = "%s:%s"\n' "$$AWS_ACCESS_KEY_ID" "$$AWS_SECRET_ACCESS_KEY" | \
+		curl -sS -X POST "$$API_URL" --config - \
 			--aws-sigv4 "aws:amz:$$REGION:execute-api" \
-			--user "$$AWS_ACCESS_KEY_ID:$$AWS_SECRET_ACCESS_KEY" \
 			$${AWS_SESSION_TOKEN:+-H "x-amz-security-token: $$AWS_SESSION_TOKEN"} \
 			-H 'content-type: application/json' \
 			-d '{"patient_id":"P-0001","fields":{"reason":"smoke-test"}}' \

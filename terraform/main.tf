@@ -52,6 +52,7 @@ locals {
 ######################################################################
 
 data "aws_availability_zones" "available" {
+  #checkov:skip=CKV_AWS_394:Starter networking; zone names are only used to spread two subnets
   state = "available"
 }
 
@@ -68,7 +69,7 @@ resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = "10.42.${count.index}.0/24"
   availability_zone       = data.aws_availability_zones.available.names[count.index]
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false
 
   tags = { Name = "${local.name_prefix}-public-${count.index}" }
 }
@@ -152,10 +153,11 @@ resource "aws_security_group" "interface_endpoints" {
   }
 
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    description = "HTTPS responses back to clients inside the VPC"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = [aws_vpc.main.cidr_block]
   }
 
   tags = {
@@ -182,6 +184,16 @@ resource "aws_vpc_endpoint" "xray" {
 }
 
 # Lambda security group: no inbound access, HTTPS outbound only.
+# Take over the VPC's default security group and strip all its rules, so
+# nothing can be attached to it by accident with open access.
+resource "aws_default_security_group" "default" {
+  vpc_id = aws_vpc.main.id
+
+  tags = {
+    Name = "${local.name_prefix}-default-sg-locked"
+  }
+}
+
 resource "aws_security_group" "lambda" {
   name        = "${local.name_prefix}-lambda-sg-${local.suffix}"
   description = "Restrict Lambda network access to outbound HTTPS"
@@ -220,6 +232,11 @@ resource "aws_dynamodb_table" "intake" {
     enabled     = true
     kms_key_arn = aws_kms_key.phi.arn
   }
+
+  # Continuous backups for recovery of PHI records (164.308(a)(7)).
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
 ######################################################################
@@ -231,7 +248,37 @@ resource "aws_dynamodb_table" "intake" {
 
 
 resource "aws_s3_bucket" "uploads" {
+  #checkov:skip=CKV_AWS_18:Object-level access is recorded by CloudTrail S3 data events on this bucket
+  #checkov:skip=CKV_AWS_144:Single-region sandbox; cross-region replication listed under next sprint
   bucket = "${local.name_prefix}-uploads-${local.suffix}"
+}
+
+# Expire old object versions after a year and clean up failed uploads.
+resource "aws_s3_bucket_lifecycle_configuration" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+
+  rule {
+    id     = "noncurrent-versions-and-incomplete-uploads"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 365
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.uploads]
+}
+
+# Publish object events to EventBridge so PHI uploads can be monitored.
+resource "aws_s3_bucket_notification" "uploads" {
+  bucket      = aws_s3_bucket.uploads.id
+  eventbridge = true
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "uploads" {
@@ -251,6 +298,15 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "uploads" {
 # Uploads bucket protections: SSE-KMS, TLS enforcement, and versioning
 # are configured in this Terraform module. Lifecycle rules remain separate.
 
+
+resource "aws_s3_bucket_public_access_block" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
 
 resource "aws_s3_bucket_versioning" "uploads" {
   bucket = aws_s3_bucket.uploads.id
@@ -312,6 +368,7 @@ resource "aws_sqs_queue" "lambda_dlq" {
   name                       = "${local.name_prefix}-lambda-dlq-${local.suffix}"
   message_retention_seconds  = 1209600
   visibility_timeout_seconds = 60
+  sqs_managed_sse_enabled    = true
 }
 
 # GAP-07: Least-privilege access to the workload resources.
@@ -362,6 +419,8 @@ resource "aws_iam_role_policy" "lambda_inline" {
 
 
 resource "aws_lambda_function" "intake" {
+  #checkov:skip=CKV_AWS_115:Account concurrency quota leaves no room to reserve; API throttling compensates (WRITEUP)
+  #checkov:skip=CKV_AWS_272:Code signing needs an AWS Signer profile; listed under next sprint
   function_name    = "${local.name_prefix}-handler-${local.suffix}"
   role             = aws_iam_role.lambda.arn
   handler          = "handler.handler"
@@ -369,6 +428,9 @@ resource "aws_lambda_function" "intake" {
   filename         = data.archive_file.handler.output_path
   source_code_hash = data.archive_file.handler.output_base64sha256
   timeout          = 10
+
+  # Environment variables encrypted with the PHI key, not the AWS-managed key.
+  kms_key_arn = aws_kms_key.phi.arn
 
 
   # GAP-06: Send failed asynchronous invocations to SQS.
@@ -425,7 +487,8 @@ resource "aws_apigatewayv2_route" "intake" {
 # GAP-08: CloudWatch access log destination.
 resource "aws_cloudwatch_log_group" "api_access" {
   name              = "/aws/apigateway/${local.name_prefix}-${local.suffix}"
-  retention_in_days = 90
+  retention_in_days = 365
+  kms_key_id        = aws_kms_key.audit.arn
 
   tags = {
     Name      = "${local.name_prefix}-api-access-logs"
