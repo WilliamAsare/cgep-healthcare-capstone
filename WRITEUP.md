@@ -61,7 +61,7 @@ One workflow, `.github/workflows/grc-gate.yml`:
 4. **Sign.** The job builds `evidence-bundle.tar.gz` (plan JSON, plan summary, Conftest results, OPA test output, OSCAL validation, apply log, the vault's Object Lock configuration, a receipt, and a SHA-256 manifest), signs it with `cosign sign-blob` using GitHub OIDC (keyless, logged in Rekor), and verifies its own signature.
 5. **Upload.** The bundle, Sigstore bundle, digest and receipt go to `s3://cgep-lab-grc-evidence-vault-b0851804/runs/<run-id>/`. A final step reads retention and encryption on each object and fails the run if the lock is missing or ends less than 365 days out, or if the object is not SSE-KMS.
 
-Run [`48477869649`](https://github.com/WilliamAsare/cgep-healthcare-capstone/actions/runs/48477869649) (merge of #5, commit `fb21ff2`) is the reference evidence run and the one the OSCAL component's back-matter links to. Its bundle, Sigstore bundle and digest are locked in GOVERNANCE mode until 2027-12-10. `scripts/verify-evidence.sh latest` checks the newest run.
+Run [`48480495732`](https://github.com/WilliamAsare/cgep-healthcare-capstone/actions/runs/48480495732) (merge of #7, commit `4841c15`) is the reference evidence run and the one the OSCAL component's back-matter links to. It waited for `production` approval, and its bundle, Sigstore bundle and digest are SSE-KMS under the evidence CMK and locked in GOVERNANCE mode until 2027-12-10. `scripts/verify-evidence.sh latest` checks the newest run.
 
 Gate decisions in PR history:
 
