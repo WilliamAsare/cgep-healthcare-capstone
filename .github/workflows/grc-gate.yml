@@ -19,6 +19,12 @@ on:
 permissions:
   contents: read
 
+# Explicit bash gives "-eo pipefail": without it, "cmd | tee file" passes
+# even when cmd fails.
+defaults:
+  run:
+    shell: bash
+
 env:
   AWS_REGION: us-east-1
   TF_IN_AUTOMATION: true
@@ -86,18 +92,20 @@ jobs:
             echo "## Runtime (deployed-state) checks"
             opa test runtime/ -v
           } | tee evidence/opa-test-results.txt
-          test "${PIPESTATUS[0]}" -eq 0
 
       - name: IaC security scan (Checkov, fails on any unannotated finding)
         run: |
-          pip install --quiet "checkov==${CHECKOV_VERSION}"
-          checkov -d terraform --framework terraform --quiet --compact | tee evidence/checkov-results.txt
-          test "${PIPESTATUS[0]}" -eq 0
+          python3 -m venv /tmp/venv-checkov
+          /tmp/venv-checkov/bin/pip install --quiet "checkov==${CHECKOV_VERSION}"
+          /tmp/venv-checkov/bin/checkov -d terraform --framework terraform --quiet --compact | tee evidence/checkov-results.txt
 
       - name: Validate OSCAL with trestle
         run: |
-          pip install --quiet compliance-trestle
-          scripts/validate-oscal.sh | tee evidence/oscal-validation.txt
+          python3 -m venv /tmp/venv-trestle
+          /tmp/venv-trestle/bin/pip install --quiet compliance-trestle
+          PATH="/tmp/venv-trestle/bin:$PATH" scripts/validate-oscal.sh | tee evidence/oscal-validation.txt
+          grep -q '^VALID ' evidence/oscal-validation.txt
+          ! grep -q '^INVALID ' evidence/oscal-validation.txt
 
       - name: "1. Plan"
         run: |

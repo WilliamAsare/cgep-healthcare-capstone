@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# Explicit bash gives "-eo pipefail": without it, "cmd | tee file" passes
+# even when cmd fails.
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: continuous-evidence
   cancel-in-progress: false
