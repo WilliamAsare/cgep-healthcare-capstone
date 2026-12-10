@@ -11,24 +11,6 @@
       }
     },
     {
-      "address": "aws_s3_bucket_server_side_encryption_configuration.uploads",
-      "type": "aws_s3_bucket_server_side_encryption_configuration",
-      "name": "uploads",
-      "change": {
-        "after": {
-          "bucket": "acme-uploads",
-          "rule": [
-            {
-              "apply_server_side_encryption_by_default": {
-                "sse_algorithm": "aws:kms",
-                "kms_master_key_id": "arn:aws:kms:us-east-1:123456789012:key/example"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
       "address": "aws_s3_bucket_policy.uploads_tls",
       "type": "aws_s3_bucket_policy",
       "name": "uploads_tls",
