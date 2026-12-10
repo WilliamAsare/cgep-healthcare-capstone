@@ -169,6 +169,8 @@ resource "aws_s3_bucket_policy" "cloudtrail" {
 }
 
 resource "aws_cloudtrail" "management" {
+  #checkov:skip=CKV_AWS_252:Alerting runs on EventBridge rules to an encrypted SNS topic (monitoring.tf), not trail-level SNS
+  #checkov:skip=CKV2_AWS_10:Detection uses EventBridge on CloudTrail events instead of CloudWatch Logs metric filters (monitoring.tf)
   name                          = local.cloudtrail_name
   s3_bucket_name                = aws_s3_bucket.cloudtrail.id
   kms_key_id                    = aws_kms_key.audit.arn

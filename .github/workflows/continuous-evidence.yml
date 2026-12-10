@@ -1,0 +1,131 @@
+name: Continuous control evidence
+
+# Daily, independent of code changes: read the live configuration of every
+# deployed control, evaluate it with the runtime Rego checks, and store a
+# signed snapshot in the Object Lock evidence vault. A failed check fails
+# the run (GitHub notifies the repo owner) after the evidence is stored,
+# so drift is both alerted on and recorded.
+
+on:
+  schedule:
+    - cron: "17 11 * * *" # daily, 06:17 US Eastern
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Explicit bash gives "-eo pipefail": without it, "cmd | tee file" passes
+# even when cmd fails.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: continuous-evidence
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  OPA_VERSION: 1.23.2
+  EVIDENCE_BUCKET: cgep-lab-grc-evidence-vault-b0851804
+  COLLECTOR_ROLE_ARN: arn:aws:iam::143941265181:role/acme-health-evidence-collector
+
+jobs:
+  snapshot:
+    name: Collect, check, sign and store control state
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Configure AWS credentials (read-only evidence collector)
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ env.COLLECTOR_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Install OPA
+        run: |
+          curl -fsSL -o /tmp/opa "https://github.com/open-policy-agent/opa/releases/download/v${OPA_VERSION}/opa_linux_amd64_static"
+          sudo install /tmp/opa /usr/local/bin/opa
+
+      - name: Collect live control state
+        run: |
+          mkdir -p snapshot
+          runtime/collect-control-state.sh > snapshot/runtime-state.json
+          jq '{collected_at, account, region}' snapshot/runtime-state.json
+
+      - name: Evaluate runtime checks
+        run: |
+          opa eval -d runtime/policies -i snapshot/runtime-state.json --format json 'data.compliance.runtime.results' \
+            | jq '.result[0].expressions[0].value' > snapshot/runtime-results.json
+          jq -r '.[] | "\(if .passed then "PASS" else "FAIL" end)  \(.gap)  [HIPAA \(.hipaa)]  \(.verifies)"' snapshot/runtime-results.json \
+            | sort | tee snapshot/runtime-results.txt
+          {
+            echo "## Daily control snapshot"
+            echo '```'
+            cat snapshot/runtime-results.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build snapshot bundle
+        run: |
+          cd snapshot
+          jq -n \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg commit "$GITHUB_SHA" \
+            --arg run_id "$GITHUB_RUN_ID" \
+            --arg trigger "$GITHUB_EVENT_NAME" \
+            --slurpfile r runtime-results.json \
+            --slurpfile s runtime-state.json \
+            '{type: "continuous-control-snapshot", framework: "HIPAA Security Rule",
+              repository: $repository, commit: $commit, run_id: $run_id, trigger: $trigger,
+              collected_at: $s[0].collected_at,
+              checks: ($r[0] | length), failed: [$r[0][] | select(.passed | not) | .check]}' > receipt.json
+          sha256sum runtime-state.json runtime-results.json runtime-results.txt receipt.json > MANIFEST.sha256
+          tar -czf snapshot-bundle.tar.gz runtime-state.json runtime-results.json runtime-results.txt receipt.json MANIFEST.sha256
+          cat receipt.json
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@3454372f43399081ed03b604cb2d021dabca52bb # v3.8.2
+
+      - name: Sign snapshot (Cosign keyless via GitHub OIDC)
+        run: |
+          cd snapshot
+          cosign sign-blob --yes --bundle snapshot-bundle.sigstore.json snapshot-bundle.tar.gz
+          sha256sum snapshot-bundle.tar.gz > snapshot-bundle.tar.gz.sha256
+          cosign verify-blob snapshot-bundle.tar.gz \
+            --bundle snapshot-bundle.sigstore.json \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/continuous-evidence.yml@${GITHUB_REF}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+
+      - name: Store snapshot in the evidence vault
+        run: |
+          cd snapshot
+          DEST="s3://${EVIDENCE_BUCKET}/snapshots/$(date -u +%Y-%m-%d)-${GITHUB_RUN_ID}"
+          for f in snapshot-bundle.tar.gz snapshot-bundle.sigstore.json snapshot-bundle.tar.gz.sha256 receipt.json; do
+            aws s3 cp "$f" "$DEST/$f"
+          done
+          echo "Stored: $DEST/"
+          echo "- Stored: \`$DEST/\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish snapshot as a run artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: control-snapshot
+          path: snapshot/
+          retention-days: 90
+
+      - name: Fail if any deployed control drifted
+        run: |
+          FAILED=$(jq '[.[] | select(.passed | not)] | length' snapshot/runtime-results.json)
+          if [ "$FAILED" -gt 0 ]; then
+            echo "::error::$FAILED control check(s) failed against live AWS state. Snapshot stored as evidence."
+            exit 1
+          fi
+          echo "All $(jq length snapshot/runtime-results.json) deployed control checks passed."

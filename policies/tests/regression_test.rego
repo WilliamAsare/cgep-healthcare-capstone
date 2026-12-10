@@ -22,9 +22,10 @@ all_denies(plan) := result if {
 
 gap_ids(msgs) := {substring(m, 0, 6) | some m in msgs}
 
-# The unmodified starter must trip every one of the eight named gaps.
+# The unmodified starter must trip every one of the eight named gaps, plus
+# GAP-11, because it has no detection or alerting either.
 test_starter_trips_all_eight_gaps if {
-	gap_ids(all_denies(starter)) == {"GAP-01", "GAP-02", "GAP-03", "GAP-04", "GAP-05", "GAP-06", "GAP-07", "GAP-08"}
+	gap_ids(all_denies(starter)) == {"GAP-01", "GAP-02", "GAP-03", "GAP-04", "GAP-05", "GAP-06", "GAP-07", "GAP-08", "GAP-11"}
 }
 
 # This repo's Terraform must pass cleanly on a first-time plan.

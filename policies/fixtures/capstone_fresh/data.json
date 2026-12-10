@@ -235,6 +235,244 @@
           "s3_bucket_name": true
         }
       }
+    },
+    {
+      "address": "aws_cloudwatch_event_rule.detection[\"audit_logging_tampering\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_event_rule",
+      "name": "detection",
+      "index": "audit_logging_tampering",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "event_pattern": "{\"source\": [\"aws.cloudtrail\"], \"detail-type\": [\"AWS API Call via CloudTrail\"], \"detail\": {\"eventSource\": [\"cloudtrail.amazonaws.com\"], \"eventName\": [\"StopLogging\", \"DeleteTrail\", \"UpdateTrail\", \"PutEventSelectors\", \"PutInsightSelectors\"]}}",
+          "state": "ENABLED"
+        },
+        "after_unknown": {
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_event_target.detection_to_sns[\"audit_logging_tampering\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_event_target",
+      "name": "detection_to_sns",
+      "index": "audit_logging_tampering",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "target_id": "security-alerts"
+        },
+        "after_unknown": {
+          "arn": true,
+          "rule": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_event_rule.detection[\"key_tampering\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_event_rule",
+      "name": "detection",
+      "index": "key_tampering",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "event_pattern": "{\"source\": [\"aws.kms\"], \"detail-type\": [\"AWS API Call via CloudTrail\"], \"detail\": {\"eventSource\": [\"kms.amazonaws.com\"], \"eventName\": [\"DisableKey\", \"ScheduleKeyDeletion\", \"DisableKeyRotation\", \"PutKeyPolicy\"]}}",
+          "state": "ENABLED"
+        },
+        "after_unknown": {
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_event_target.detection_to_sns[\"key_tampering\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_event_target",
+      "name": "detection_to_sns",
+      "index": "key_tampering",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "target_id": "security-alerts"
+        },
+        "after_unknown": {
+          "arn": true,
+          "rule": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_event_rule.detection[\"phi_storage_protection_change\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_event_rule",
+      "name": "detection",
+      "index": "phi_storage_protection_change",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "event_pattern": "{\"source\": [\"aws.s3\"], \"detail-type\": [\"AWS API Call via CloudTrail\"], \"detail\": {\"eventSource\": [\"s3.amazonaws.com\"], \"eventName\": [\"DeleteBucketEncryption\", \"PutBucketEncryption\", \"DeleteBucketPolicy\", \"PutBucketPolicy\", \"PutBucketVersioning\", \"DeleteBucketPublicAccessBlock\", \"PutBucketPublicAccessBlock\", \"PutBucketObjectLockConfiguration\", \"DeleteBucket\"], \"requestParameters\": {\"bucketName\": [{\"prefix\": \"acme-health-intake-\"}, \"cgep-lab-grc-evidence-vault-b0851804\"]}}}",
+          "state": "ENABLED"
+        },
+        "after_unknown": {
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_event_target.detection_to_sns[\"phi_storage_protection_change\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_event_target",
+      "name": "detection_to_sns",
+      "index": "phi_storage_protection_change",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "target_id": "security-alerts"
+        },
+        "after_unknown": {
+          "arn": true,
+          "rule": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_event_rule.detection[\"phi_database_protection_change\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_event_rule",
+      "name": "detection",
+      "index": "phi_database_protection_change",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "event_pattern": "{\"source\": [\"aws.dynamodb\"], \"detail-type\": [\"AWS API Call via CloudTrail\"], \"detail\": {\"eventSource\": [\"dynamodb.amazonaws.com\"], \"eventName\": [\"UpdateContinuousBackups\", \"DeleteTable\", \"DeleteBackup\"], \"requestParameters\": {\"tableName\": [{\"prefix\": \"acme-health-intake-\"}]}}}",
+          "state": "ENABLED"
+        },
+        "after_unknown": {
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_event_target.detection_to_sns[\"phi_database_protection_change\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_event_target",
+      "name": "detection_to_sns",
+      "index": "phi_database_protection_change",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "target_id": "security-alerts"
+        },
+        "after_unknown": {
+          "arn": true,
+          "rule": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_event_rule.detection[\"root_account_activity\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_event_rule",
+      "name": "detection",
+      "index": "root_account_activity",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "event_pattern": "{\"detail-type\": [\"AWS API Call via CloudTrail\", \"AWS Console Sign In via CloudTrail\"], \"detail\": {\"userIdentity\": {\"type\": [\"Root\"]}}}",
+          "state": "ENABLED"
+        },
+        "after_unknown": {
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_event_target.detection_to_sns[\"root_account_activity\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_event_target",
+      "name": "detection_to_sns",
+      "index": "root_account_activity",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "target_id": "security-alerts"
+        },
+        "after_unknown": {
+          "arn": true,
+          "rule": true
+        }
+      }
+    },
+    {
+      "address": "aws_sns_topic.security_alerts",
+      "mode": "managed",
+      "type": "aws_sns_topic",
+      "name": "security_alerts",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "acme-health-security-alerts"
+        },
+        "after_unknown": {
+          "kms_master_key_id": true,
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_flow_log.vpc",
+      "mode": "managed",
+      "type": "aws_flow_log",
+      "name": "vpc",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "traffic_type": "ALL"
+        },
+        "after_unknown": {
+          "vpc_id": true,
+          "log_destination": true
+        }
+      }
     }
   ],
   "configuration": {
@@ -545,6 +783,41 @@
                 }
               }
             ]
+          }
+        },
+        {
+          "address": "aws_sns_topic.security_alerts",
+          "mode": "managed",
+          "type": "aws_sns_topic",
+          "name": "security_alerts",
+          "provider_config_key": "aws",
+          "expressions": {
+            "kms_master_key_id": {
+              "references": [
+                "aws_kms_key.audit.arn",
+                "aws_kms_key.audit"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_cloudwatch_event_target.detection_to_sns",
+          "mode": "managed",
+          "type": "aws_cloudwatch_event_target",
+          "name": "detection_to_sns",
+          "provider_config_key": "aws",
+          "expressions": {
+            "arn": {
+              "references": [
+                "aws_sns_topic.security_alerts.arn",
+                "aws_sns_topic.security_alerts"
+              ]
+            },
+            "rule": {
+              "references": [
+                "aws_cloudwatch_event_rule.detection"
+              ]
+            }
           }
         },
         {
