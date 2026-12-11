@@ -57,7 +57,7 @@ Each bundle includes `runtime-results.json`, the deployed-state checks run right
 
 **Gate decisions.** One PR passed the gate and merged, and one re-introduced a gap in Terraform and was blocked. Both are listed in [WRITEUP.md](WRITEUP.md#how-the-pipeline-produces-evidence).
 
-**Scanners in the gate:** gitleaks (secrets), Checkov (IaC; every remaining exception is annotated inline with its reason), OPA unit tests, trestle, and Conftest on the real plan.
+**Scanners in the gate, all blocking:** gitleaks (secrets), Semgrep (`p/default`, `p/terraform`, `p/github-actions`, `p/secrets`; 0 findings), Checkov (IaC; 0 open, every exception annotated inline with its reason), OPA tests, trestle, and Conftest on the real plan.
 
 ## Run the workload
 
@@ -68,6 +68,6 @@ make test   AWS_PROFILE=<profile>   # SigV4-signed; credentials go to curl on st
 make destroy AWS_PROFILE=<profile>
 ```
 
-`make test` should return `{"submission_id": "...", "status": "received"}`. State lives in an S3 backend (see `terraform/main.tf`); point it at your own bucket before deploying into another account. Set the `ALERT_EMAIL` repository variable to subscribe an address to security alerts.
+`make test` should return `{"submission_id": "...", "status": "received"}`. State lives in an S3 backend (see `terraform/main.tf`); point it at your own bucket before deploying into another account. Set an `ALERT_EMAIL` repository secret to subscribe an address to security alerts; it is passed only to the plan step and marked sensitive in Terraform.
 
 The starter's original docs are kept as [WORKLOAD.md](WORKLOAD.md), [GAPS.md](GAPS.md) and [FRAMEWORKS.md](FRAMEWORKS.md). Licensed MIT, see [LICENSE](LICENSE).
