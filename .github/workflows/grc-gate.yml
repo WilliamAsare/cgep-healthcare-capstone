@@ -35,7 +35,6 @@ env:
   GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
   CHECKOV_VERSION: 3.4.14
   SEMGREP_VERSION: 1.189.0
-  TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL || vars.ALERT_EMAIL }}
   EVIDENCE_BUCKET: cgep-lab-grc-evidence-vault-b0851804
 
 jobs:
@@ -121,6 +120,9 @@ jobs:
           ! grep -q '^INVALID ' evidence/oscal-validation.txt
 
       - name: "1. Plan"
+        env:
+          # Scoped to this step only. The saved plan carries the value to apply.
+          TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL || vars.ALERT_EMAIL }}
         run: |
           # data.archive_file builds terraform/lambda/handler.zip during plan;
           # the apply job receives that same zip with the saved plan.
