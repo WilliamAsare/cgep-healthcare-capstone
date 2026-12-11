@@ -137,6 +137,24 @@ data "aws_iam_policy_document" "audit_key" {
   }
 
   statement {
+    sid       = "AllowCloudWatchAlarmsToPublishEncryptedAlerts"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
+    resources = ["*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
+
+  statement {
     sid       = "AllowEventBridgeToPublishEncryptedAlerts"
     effect    = "Allow"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]

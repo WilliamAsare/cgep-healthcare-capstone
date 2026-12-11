@@ -72,7 +72,9 @@ jq -n \
   --argjson detections "$DETECTIONS" \
   --argjson alert_topic "$(q aws sns get-topic-attributes --topic-arn "arn:aws:sns:${REGION}:${ACCOUNT}:acme-health-security-alerts" | jq '.Attributes // null')" \
   --argjson flow_logs "$( [ -n "$VPC_ID" ] && q aws ec2 describe-flow-logs --filter "Name=resource-id,Values=$VPC_ID" | jq '.FlowLogs // []' || echo null)" \
+  --argjson alarms "$(q aws cloudwatch describe-alarms --alarm-name-prefix acme-health- | jq '[(.MetricAlarms // [])[] | {AlarmName, Namespace, MetricName, Threshold, ActionsEnabled, AlarmActions, StateValue}]')" \
   '{collected_at: $collected_at, account: $account, region: $region,
     uploads_bucket: $uploads_bucket, cloudtrail_bucket: $cloudtrail_bucket, vault: $vault,
     dynamodb: $dynamodb, lambda: $lambda, api_stage: $api_stage, trail: $trail,
-    key_rotation: $key_rotation, detections: $detections, alert_topic: $alert_topic, flow_logs: $flow_logs}'
+    key_rotation: $key_rotation, detections: $detections, alert_topic: $alert_topic, flow_logs: $flow_logs,
+    alarms: $alarms}'

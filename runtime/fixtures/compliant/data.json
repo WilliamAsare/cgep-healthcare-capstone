@@ -222,5 +222,51 @@
       "TrafficType": "ALL",
       "ResourceId": "vpc-0d"
     }
+  ],
+  "alarms": [
+    {
+      "AlarmName": "acme-health-dlq-has-failed-intakes",
+      "Namespace": "AWS/SQS",
+      "MetricName": "ApproximateNumberOfMessagesVisible",
+      "Threshold": 0,
+      "ActionsEnabled": true,
+      "AlarmActions": [
+        "arn:aws:sns:us-east-1:143941265181:acme-health-security-alerts"
+      ],
+      "StateValue": "OK"
+    },
+    {
+      "AlarmName": "acme-health-intake-lambda-errors",
+      "Namespace": "AWS/Lambda",
+      "MetricName": "Errors",
+      "Threshold": 5,
+      "ActionsEnabled": true,
+      "AlarmActions": [
+        "arn:aws:sns:us-east-1:143941265181:acme-health-security-alerts"
+      ],
+      "StateValue": "OK"
+    },
+    {
+      "AlarmName": "acme-health-api-4xx-spike",
+      "Namespace": "AWS/ApiGateway",
+      "MetricName": "4xx",
+      "Threshold": 20,
+      "ActionsEnabled": true,
+      "AlarmActions": [
+        "arn:aws:sns:us-east-1:143941265181:acme-health-security-alerts"
+      ],
+      "StateValue": "OK"
+    },
+    {
+      "AlarmName": "acme-health-api-5xx-errors",
+      "Namespace": "AWS/ApiGateway",
+      "MetricName": "5xx",
+      "Threshold": 5,
+      "ActionsEnabled": true,
+      "AlarmActions": [
+        "arn:aws:sns:us-east-1:143941265181:acme-health-security-alerts"
+      ],
+      "StateValue": "OK"
+    }
   ]
 }

@@ -113,3 +113,42 @@ deny contains "GAP-11 [HIPAA 164.312(b)]: VPC flow logs must capture all traffic
 	workload_present
 	not has_flow_logs
 }
+
+# ---- Threshold alarms on the PHI path (alarms.tf)
+
+# Metrics that must each have an alarm routed to the alert topic.
+required_alarm_metrics := {
+	"AWS/SQS:ApproximateNumberOfMessagesVisible",
+	"AWS/Lambda:Errors",
+	"AWS/ApiGateway:4xx",
+}
+
+alarms := [a |
+	some a in input.resource_changes
+	a.type == "aws_cloudwatch_metric_alarm"
+]
+
+alarmed_metrics contains sprintf("%s:%s", [a.change.after.namespace, a.change.after.metric_name]) if {
+	some a in alarms
+	object.get(a.change.after, "actions_enabled", true) == true
+	is_number(a.change.after.threshold)
+}
+
+alarms_route_to_topic if {
+	some c in plan.config_resources
+	c.type == "aws_cloudwatch_metric_alarm"
+	some ref in plan.refs(c, "alarm_actions")
+	ref in {"local.alarm_topic", "aws_sns_topic.security_alerts.arn", "aws_sns_topic.security_alerts"}
+}
+
+deny contains msg if {
+	workload_present
+	missing := required_alarm_metrics - alarmed_metrics
+	count(missing) > 0
+	msg := sprintf("GAP-11 [HIPAA 164.308(a)(1)(ii)(D)]: No enabled threshold alarm on %v. Fix: keep the alarms in terraform/alarms.tf.", [sort(missing)])
+}
+
+deny contains "GAP-11 [HIPAA 164.308(a)(6)(ii)]: Threshold alarms must notify the security alert topic. Fix: set alarm_actions = [aws_sns_topic.security_alerts.arn]." if {
+	count(alarms) > 0
+	not alarms_route_to_topic
+}
