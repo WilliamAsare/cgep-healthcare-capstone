@@ -35,6 +35,10 @@ env:
   GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
   CHECKOV_VERSION: 3.4.14
   SEMGREP_VERSION: 1.189.0
+  TFLINT_VERSION: 0.55.1
+  TFLINT_SHA256: 53379f38bc1e86c18885bfc85dc5fe2cd1f59729ae9a2afa16905189c1d67aa9
+  AWS_RETRY_MODE: standard
+  AWS_MAX_ATTEMPTS: 6
   EVIDENCE_BUCKET: cgep-lab-grc-evidence-vault-b0851804
 
 jobs:
@@ -86,6 +90,14 @@ jobs:
           terraform -chdir=terraform fmt -check -recursive
           terraform -chdir=terraform validate
 
+      - name: Lint Terraform (tflint, recommended preset)
+        run: |
+          curl -fsSL -o /tmp/tflint.zip "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VERSION}/tflint_linux_amd64.zip"
+          echo "${TFLINT_SHA256}  /tmp/tflint.zip" | sha256sum -c -
+          unzip -q -o /tmp/tflint.zip -d /tmp
+          /tmp/tflint --chdir=terraform --init
+          /tmp/tflint --chdir=terraform --format compact
+
       - name: Install OPA and Conftest
         run: |
           curl -fsSL -o /tmp/opa "https://github.com/open-policy-agent/opa/releases/download/v${OPA_VERSION}/opa_linux_amd64_static"
@@ -110,6 +122,9 @@ jobs:
           python3 -m venv /tmp/venv-checkov
           /tmp/venv-checkov/bin/pip install --quiet "checkov==${CHECKOV_VERSION}"
           /tmp/venv-checkov/bin/checkov -d terraform --framework terraform --quiet --compact | tee evidence/checkov-results.txt
+
+      - name: Traceability is current (artifact to control, no orphaned references)
+        run: python3 scripts/gen-traceability.py --check
 
       - name: Validate OSCAL with trestle
         run: |

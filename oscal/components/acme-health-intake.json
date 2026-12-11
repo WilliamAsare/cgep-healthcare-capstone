@@ -328,7 +328,7 @@
               {
                 "uuid": "4d7f5d70-2e8b-4b9b-aad7-9d9b10c4a014",
                 "control-id": "hipaa-164.308-a--1--ii--d",
-                "description": "Active X-Ray tracing records every intake Lambda invocation for activity review, and API Gateway throttling (50 rps, burst 100) bounds load on the PHI path. EventBridge rules defined in detections/data.json match high-risk changes to audit logging, encryption keys, PHI storage and the PHI database, and any root-user activity, in near real time. Deployed configuration is re-read and checked against 21 runtime control checks after every apply and daily by the continuous-evidence workflow.",
+                "description": "Active X-Ray tracing records every intake Lambda invocation for activity review, and API Gateway throttling (50 rps, burst 100) bounds load on the PHI path. EventBridge rules defined in detections/data.json match high-risk changes to audit logging, encryption keys, PHI storage and the PHI database, and any root-user activity, in near real time. CloudWatch alarms add thresholds on the PHI path itself: any message in the dead-letter queue, five or more Lambda errors in five minutes, and sustained API 4xx or 5xx responses (two of three five-minute periods, to reduce noise). Deployed configuration is re-read and checked against 22 runtime control checks after every apply and daily by the continuous-evidence workflow.",
                 "props": [
                   {
                     "name": "gap-id",
@@ -353,6 +353,11 @@
                   {
                     "name": "terraform-address",
                     "value": "aws_cloudwatch_event_rule.detection",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_cloudwatch_metric_alarm.workload",
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
@@ -609,7 +614,7 @@
               {
                 "uuid": "6a2f9c41-8e3d-4b7a-9f15-c20d84b6e5a8",
                 "control-id": "hipaa-164.308-a--6--ii",
-                "description": "Detection rules route matched events to an SNS topic encrypted with the audit key, with an email subscription for the security owner. Each rule's pattern is unit-tested against sample CloudTrail events (policies/tests/detections_test.rego), and every alert, snapshot and evidence bundle is retained in the Object Lock vault as the incident record.",
+                "description": "Detection rules and threshold alarms route to an SNS topic encrypted with the audit key, with an email subscription for the security owner. Each rule's pattern is unit-tested against sample CloudTrail events (policies/tests/detections_test.rego), and every alert, snapshot and evidence bundle is retained in the Object Lock vault as the incident record.",
                 "props": [
                   {
                     "name": "gap-id",
@@ -639,6 +644,11 @@
                   {
                     "name": "terraform-address",
                     "value": "aws_cloudwatch_event_target.detection_to_sns",
+                    "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
+                  },
+                  {
+                    "name": "terraform-address",
+                    "value": "aws_cloudwatch_metric_alarm.workload",
                     "ns": "https://github.com/WilliamAsare/cgep-healthcare-capstone/ns/oscal"
                   },
                   {
@@ -887,7 +897,7 @@
         },
         {
           "uuid": "d4b8e2a1-7c63-4f9e-8a05-3e91c6f2b7d4",
-          "title": "Daily signed control snapshot, run 48490257883 (21 runtime checks against live AWS state)",
+          "title": "Daily signed control snapshot, run 48490257883 (runtime checks against live AWS state)",
           "props": [
             {
               "name": "type",

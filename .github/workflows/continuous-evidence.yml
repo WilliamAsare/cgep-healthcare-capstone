@@ -2,9 +2,16 @@ name: Continuous control evidence
 
 # Daily, independent of code changes: read the live configuration of every
 # deployed control, evaluate it with the runtime Rego checks, and store a
-# signed snapshot in the Object Lock evidence vault. A failed check fails
-# the run (GitHub notifies the repo owner) after the evidence is stored,
-# so drift is both alerted on and recorded.
+# signed snapshot in the Object Lock evidence vault.
+#
+# Failure handling:
+#   - AWS calls retry with backoff (standard retry mode, 6 attempts)
+#   - stale data: the run fails if the previous snapshot is > 36h old,
+#     i.e. a day was missed
+#   - dead-letter: the snapshot is always kept as a run artifact, even if
+#     the vault upload fails
+#   - alerting: any failure opens (or comments on) one tracking issue, so
+#     repeated failures do not pile up duplicates
 
 on:
   schedule:
@@ -28,7 +35,10 @@ env:
   AWS_REGION: us-east-1
   OPA_VERSION: 1.23.2
   EVIDENCE_BUCKET: cgep-lab-grc-evidence-vault-b0851804
-  COLLECTOR_ROLE_ARN: arn:aws:iam::143941265181:role/acme-health-evidence-collector
+  COLLECTOR_ROLE_NAME: acme-health-evidence-collector
+  MAX_SNAPSHOT_AGE_HOURS: 36
+  AWS_RETRY_MODE: standard
+  AWS_MAX_ATTEMPTS: 6
 
 jobs:
   snapshot:
@@ -38,16 +48,44 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      issues: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Resolve collector role (account ID from the existing role variable, not hard-coded)
+        id: role
+        env:
+          PLAN_ROLE_ARN: ${{ vars.AWS_PLAN_ROLE_ARN }}
+        run: |
+          ACCOUNT=$(echo "$PLAN_ROLE_ARN" | cut -d: -f5)
+          [ -n "$ACCOUNT" ] || { echo "::error::AWS_PLAN_ROLE_ARN variable is not set"; exit 1; }
+          echo "arn=arn:aws:iam::${ACCOUNT}:role/${COLLECTOR_ROLE_NAME}" >> "$GITHUB_OUTPUT"
+
       - name: Configure AWS credentials (read-only evidence collector)
         uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
-          role-to-assume: ${{ env.COLLECTOR_ROLE_ARN }}
+          role-to-assume: ${{ steps.role.outputs.arn }}
           aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check for stale evidence (previous snapshot age)
+        id: freshness
+        run: |
+          LAST=$(aws s3api list-objects-v2 --bucket "$EVIDENCE_BUCKET" --prefix snapshots/ \
+            --query 'reverse(sort_by(Contents || `[]`, &LastModified))[0].LastModified' --output text)
+          if [ -z "$LAST" ] || [ "$LAST" = "None" ]; then
+            echo "No previous snapshot found; this is the first."
+            echo "age_hours=null" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          AGE=$(( ( $(date -u +%s) - $(date -u -d "$LAST" +%s) ) / 3600 ))
+          echo "Previous snapshot: $LAST (${AGE}h ago, limit ${MAX_SNAPSHOT_AGE_HOURS}h)"
+          echo "age_hours=$AGE" >> "$GITHUB_OUTPUT"
+          if [ "$AGE" -gt "$MAX_SNAPSHOT_AGE_HOURS" ]; then
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Evidence was stale: previous snapshot is ${AGE}h old. This run continues and the job fails at the end."
+          fi
 
       - name: Install OPA
         run: |
@@ -74,6 +112,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build snapshot bundle
+        env:
+          PREVIOUS_AGE: ${{ steps.freshness.outputs.age_hours }}
         run: |
           cd snapshot
           jq -n \
@@ -81,11 +121,13 @@ jobs:
             --arg commit "$GITHUB_SHA" \
             --arg run_id "$GITHUB_RUN_ID" \
             --arg trigger "$GITHUB_EVENT_NAME" \
+            --arg previous_age "$PREVIOUS_AGE" \
             --slurpfile r runtime-results.json \
             --slurpfile s runtime-state.json \
             '{type: "continuous-control-snapshot", framework: "HIPAA Security Rule",
               repository: $repository, commit: $commit, run_id: $run_id, trigger: $trigger,
               collected_at: $s[0].collected_at,
+              previous_snapshot_age_hours: ($previous_age | tonumber? // null),
               checks: ($r[0] | length), failed: [$r[0][] | select(.passed | not) | .check]}' > receipt.json
           sha256sum runtime-state.json runtime-results.json runtime-results.txt receipt.json > MANIFEST.sha256
           tar -czf snapshot-bundle.tar.gz runtime-state.json runtime-results.json runtime-results.txt receipt.json MANIFEST.sha256
@@ -114,18 +156,43 @@ jobs:
           echo "Stored: $DEST/"
           echo "- Stored: \`$DEST/\`" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish snapshot as a run artifact
+      - name: Publish snapshot as a run artifact (kept even if the vault upload failed)
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: control-snapshot
           path: snapshot/
           retention-days: 90
+          if-no-files-found: ignore
 
-      - name: Fail if any deployed control drifted
+      - name: Fail if any deployed control drifted or evidence was stale
+        env:
+          STALE: ${{ steps.freshness.outputs.stale }}
+          PREVIOUS_AGE: ${{ steps.freshness.outputs.age_hours }}
         run: |
           FAILED=$(jq '[.[] | select(.passed | not)] | length' snapshot/runtime-results.json)
           if [ "$FAILED" -gt 0 ]; then
             echo "::error::$FAILED control check(s) failed against live AWS state. Snapshot stored as evidence."
             exit 1
           fi
+          if [ "$STALE" = "true" ]; then
+            echo "::error::Previous snapshot was ${PREVIOUS_AGE}h old (limit ${MAX_SNAPSHOT_AGE_HOURS}h): a scheduled run was missed."
+            exit 1
+          fi
           echo "All $(jq length snapshot/runtime-results.json) deployed control checks passed."
+
+      - name: Alert on failure (one tracking issue, comments on repeats)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="Continuous control evidence is failing"
+          FAILED=$(jq -r '[.[] | select(.passed | not) | "- \(.gap) [HIPAA \(.hipaa)] \(.verifies)"] | join("\n")' snapshot/runtime-results.json 2>/dev/null || true)
+          BODY=$(printf 'Run: %s\n\nFailed checks:\n%s\n' "$RUN_URL" "${FAILED:-(the run failed before checks completed; see the log)}")
+          EXISTING=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --repo "$GITHUB_REPOSITORY" --body "$BODY"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$BODY"
+          fi

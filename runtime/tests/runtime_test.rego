@@ -71,3 +71,13 @@ test_deny_message_cites_control if {
 	some m in denies(drift({"trail": {"status": {"IsLogging": false}}}))
 	contains(m, "[HIPAA 164.312(b)]")
 }
+
+test_alarm_with_actions_disabled_is_caught if {
+	alarms := [object.union(a, {"ActionsEnabled": false}) | some a in good.alarms]
+	failed_checks(drift({"alarms": alarms})) == {"alarms_routed"}
+}
+
+test_deleted_dlq_alarm_is_caught if {
+	alarms := [a | some a in good.alarms; a.MetricName != "ApproximateNumberOfMessagesVisible"]
+	failed_checks(drift({"alarms": alarms})) == {"alarms_routed"}
+}

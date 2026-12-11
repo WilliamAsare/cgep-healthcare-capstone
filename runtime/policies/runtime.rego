@@ -157,6 +157,19 @@ flow_logs_active if {
 	f.TrafficType == "ALL"
 }
 
+default alarms_routed := false
+
+required_alarm_metrics := {"AWS/SQS:ApproximateNumberOfMessagesVisible", "AWS/Lambda:Errors", "AWS/ApiGateway:4xx"}
+
+routed_alarm_metrics contains sprintf("%s:%s", [a.Namespace, a.MetricName]) if {
+	some a in input.alarms
+	a.ActionsEnabled == true
+	some arn in a.AlarmActions
+	endswith(arn, ":acme-health-security-alerts")
+}
+
+alarms_routed if count(required_alarm_metrics - routed_alarm_metrics) == 0
+
 # ---- catalog: check -> gap, HIPAA control, what it verifies
 
 catalog := {
@@ -181,6 +194,7 @@ catalog := {
 	"detections_active": ["GAP-11", "164.308(a)(1)(ii)(D)", "every detection rule is ENABLED and targets the alert topic"],
 	"alert_topic_encrypted": ["GAP-11", "164.308(a)(6)(ii)", "alert topic encrypted with a customer-managed key"],
 	"flow_logs_active": ["GAP-11", "164.312(b)", "VPC flow logs ACTIVE for all traffic"],
+	"alarms_routed": ["GAP-11", "164.308(a)(6)(ii)", "DLQ, Lambda error and API 4xx alarms are enabled and notify the alert topic"],
 }
 
 checks := {
@@ -205,6 +219,7 @@ checks := {
 	"detections_active": detections_active,
 	"alert_topic_encrypted": alert_topic_encrypted,
 	"flow_logs_active": flow_logs_active,
+	"alarms_routed": alarms_routed,
 }
 
 # Machine-readable result per check, stored in the evidence bundle.

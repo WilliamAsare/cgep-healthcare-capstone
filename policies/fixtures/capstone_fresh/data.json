@@ -473,6 +473,98 @@
           "log_destination": true
         }
       }
+    },
+    {
+      "address": "aws_cloudwatch_metric_alarm.workload[\"dlq-has-failed-intakes\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_metric_alarm",
+      "name": "workload",
+      "index": "dlq-has-failed-intakes",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "namespace": "AWS/SQS",
+          "metric_name": "ApproximateNumberOfMessagesVisible",
+          "threshold": 5,
+          "actions_enabled": true
+        },
+        "after_unknown": {
+          "alarm_actions": true,
+          "dimensions": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_metric_alarm.workload[\"intake-lambda-errors\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_metric_alarm",
+      "name": "workload",
+      "index": "intake-lambda-errors",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "namespace": "AWS/Lambda",
+          "metric_name": "Errors",
+          "threshold": 5,
+          "actions_enabled": true
+        },
+        "after_unknown": {
+          "alarm_actions": true,
+          "dimensions": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_metric_alarm.workload[\"api-4xx-spike\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_metric_alarm",
+      "name": "workload",
+      "index": "api-4xx-spike",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "namespace": "AWS/ApiGateway",
+          "metric_name": "4xx",
+          "threshold": 5,
+          "actions_enabled": true
+        },
+        "after_unknown": {
+          "alarm_actions": true,
+          "dimensions": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_metric_alarm.workload[\"api-5xx-errors\"]",
+      "mode": "managed",
+      "type": "aws_cloudwatch_metric_alarm",
+      "name": "workload",
+      "index": "api-5xx-errors",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "namespace": "AWS/ApiGateway",
+          "metric_name": "5xx",
+          "threshold": 5,
+          "actions_enabled": true
+        },
+        "after_unknown": {
+          "alarm_actions": true,
+          "dimensions": true
+        }
+      }
     }
   ],
   "configuration": {
@@ -816,6 +908,25 @@
             "rule": {
               "references": [
                 "aws_cloudwatch_event_rule.detection"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_cloudwatch_metric_alarm.workload",
+          "mode": "managed",
+          "type": "aws_cloudwatch_metric_alarm",
+          "name": "workload",
+          "provider_config_key": "aws",
+          "expressions": {
+            "alarm_actions": {
+              "references": [
+                "local.alarm_topic"
+              ]
+            },
+            "ok_actions": {
+              "references": [
+                "local.alarm_topic"
               ]
             }
           }

@@ -44,9 +44,33 @@ data "aws_iam_policy_document" "security_alerts" {
   }
 }
 
+# Separate statement so CloudWatch alarms in this account (alarms.tf) can
+# publish too; scoped to alarm ARNs with this stack's name prefix.
+data "aws_iam_policy_document" "security_alerts_with_alarms" {
+  source_policy_documents = [data.aws_iam_policy_document.security_alerts.json]
+
+  statement {
+    sid       = "AllowCloudWatchAlarmsInThisAccount"
+    effect    = "Allow"
+    actions   = ["sns:Publish"]
+    resources = [aws_sns_topic.security_alerts.arn]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com"]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:cloudwatch:${var.aws_region}:${data.aws_caller_identity.current.account_id}:alarm:acme-health-*"]
+    }
+  }
+}
+
 resource "aws_sns_topic_policy" "security_alerts" {
   arn    = aws_sns_topic.security_alerts.arn
-  policy = data.aws_iam_policy_document.security_alerts.json
+  policy = data.aws_iam_policy_document.security_alerts_with_alarms.json
 }
 
 resource "aws_sns_topic_subscription" "security_alerts_email" {
@@ -204,8 +228,22 @@ data "aws_iam_policy_document" "collector_permissions" {
       "events:ListTargetsByRule",
       "sns:GetTopicAttributes",
       "ec2:DescribeFlowLogs",
+      "cloudwatch:DescribeAlarms",
     ]
     resources = ["*"]
+  }
+
+  statement {
+    sid       = "ListPreviousSnapshots"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [local.evidence_vault_arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["snapshots/*"]
+    }
   }
 
   statement {

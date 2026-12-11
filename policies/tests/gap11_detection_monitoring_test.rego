@@ -67,3 +67,36 @@ test_unencrypted_topic_is_denied if {
 	some m in result
 	contains(m, "encrypted")
 }
+
+test_missing_threshold_alarms_is_denied if {
+	result := denies(without_type(compliant, "aws_cloudwatch_metric_alarm"))
+	some m in result
+	contains(m, "threshold alarm")
+}
+
+test_disabled_alarm_does_not_count if {
+	changes := [r2 |
+		some r in compliant.resource_changes
+		r2 := disable_dlq_alarm(r)
+	]
+	result := denies(object.union(compliant, {"resource_changes": changes}))
+	some m in result
+	contains(m, "ApproximateNumberOfMessagesVisible")
+}
+
+disable_dlq_alarm(r) := object.union(r, {"change": {"after": {"actions_enabled": false}}}) if {
+	r.type == "aws_cloudwatch_metric_alarm"
+	r.index == "dlq-has-failed-intakes"
+}
+
+disable_dlq_alarm(r) := r if {
+	not r.index == "dlq-has-failed-intakes"
+}
+
+test_alarms_without_topic_are_denied if {
+	config := [c | some c in compliant.configuration.root_module.resources; c.type != "aws_cloudwatch_metric_alarm"]
+	plan := object.union(compliant, {"configuration": {"root_module": {"resources": config}}})
+	result := denies(plan)
+	some m in result
+	contains(m, "notify the security alert topic")
+}
