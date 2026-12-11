@@ -34,6 +34,7 @@ env:
   GITLEAKS_VERSION: 8.21.2
   GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
   CHECKOV_VERSION: 3.4.14
+  SEMGREP_VERSION: 1.189.0
   TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
   EVIDENCE_BUCKET: cgep-lab-grc-evidence-vault-b0851804
 
@@ -61,6 +62,18 @@ jobs:
           echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
           /tmp/gitleaks dir . --no-banner --redact --exit-code 1
+
+      - name: Static analysis (Semgrep, fails on any finding)
+        run: |
+          mkdir -p evidence
+          python3 -m venv /tmp/venv-semgrep
+          /tmp/venv-semgrep/bin/pip install --quiet "semgrep==${SEMGREP_VERSION}"
+          /tmp/venv-semgrep/bin/semgrep scan --metrics=off \
+            --config p/terraform --config p/github-actions --config p/secrets --config p/bash \
+            --json --output evidence/semgrep-results.json || true
+          /tmp/venv-semgrep/bin/semgrep scan --metrics=off \
+            --config p/terraform --config p/github-actions --config p/secrets --config p/bash \
+            --error | tee evidence/semgrep-results.txt
 
       - name: Configure AWS credentials (read-only plan role)
         uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
@@ -143,6 +156,8 @@ jobs:
             evidence/opa-test-results.txt
             evidence/oscal-validation.txt
             evidence/checkov-results.txt
+            evidence/semgrep-results.json
+            evidence/semgrep-results.txt
           retention-days: 30
 
       - name: Hand the gated plan to the apply job
@@ -158,6 +173,8 @@ jobs:
             evidence/opa-test-results.txt
             evidence/oscal-validation.txt
             evidence/checkov-results.txt
+            evidence/semgrep-results.json
+            evidence/semgrep-results.txt
           retention-days: 1
 
   apply-sign-upload:
@@ -253,7 +270,7 @@ jobs:
               signature: "cosign keyless (GitHub OIDC, Sigstore Rekor)"
             }' > receipt.json
 
-          FILES="plan.json plan-summary.json conftest-results.json opa-test-results.txt checkov-results.txt \
+          FILES="plan.json plan-summary.json conftest-results.json opa-test-results.txt checkov-results.txt semgrep-results.json \
             oscal-validation.txt apply.log runtime-state.json runtime-results.json vault-object-lock.json receipt.json"
           # shellcheck disable=SC2086
           sha256sum $FILES > MANIFEST.sha256
