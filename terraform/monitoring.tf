@@ -50,7 +50,7 @@ resource "aws_sns_topic_policy" "security_alerts" {
 }
 
 resource "aws_sns_topic_subscription" "security_alerts_email" {
-  count     = var.alert_email == "" ? 0 : 1
+  count     = nonsensitive(var.alert_email != "") ? 1 : 0
   topic_arn = aws_sns_topic.security_alerts.arn
   protocol  = "email"
   endpoint  = var.alert_email
