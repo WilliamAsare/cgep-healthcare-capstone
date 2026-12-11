@@ -139,7 +139,20 @@ jobs:
       - name: Sign snapshot (Cosign keyless via GitHub OIDC)
         run: |
           cd snapshot
-          cosign sign-blob --yes --bundle snapshot-bundle.sigstore.json snapshot-bundle.tar.gz
+          # The public Sigstore log is an external dependency; retry with
+          # backoff (30s, 60s, 120s) before failing the run.
+          for attempt in 1 2 3 4; do
+            if cosign sign-blob --yes --bundle snapshot-bundle.sigstore.json snapshot-bundle.tar.gz; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "::error::Signing failed after $attempt attempts (Sigstore unavailable). Evidence was not signed."
+              exit 1
+            fi
+            delay=$(( 30 * (1 << (attempt - 1)) ))
+            echo "::warning::Signing attempt $attempt failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
           sha256sum snapshot-bundle.tar.gz > snapshot-bundle.tar.gz.sha256
           cosign verify-blob snapshot-bundle.tar.gz \
             --bundle snapshot-bundle.sigstore.json \
