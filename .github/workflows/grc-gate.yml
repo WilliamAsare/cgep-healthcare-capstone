@@ -35,7 +35,7 @@ env:
   GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
   CHECKOV_VERSION: 3.4.14
   SEMGREP_VERSION: 1.189.0
-  TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+  TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL || vars.ALERT_EMAIL }}
   EVIDENCE_BUCKET: cgep-lab-grc-evidence-vault-b0851804
 
 jobs:
@@ -69,10 +69,10 @@ jobs:
           python3 -m venv /tmp/venv-semgrep
           /tmp/venv-semgrep/bin/pip install --quiet "semgrep==${SEMGREP_VERSION}"
           /tmp/venv-semgrep/bin/semgrep scan --metrics=off \
-            --config p/terraform --config p/github-actions --config p/secrets --config p/bash \
+            --config p/default --config p/terraform --config p/github-actions --config p/secrets \
             --json --output evidence/semgrep-results.json || true
           /tmp/venv-semgrep/bin/semgrep scan --metrics=off \
-            --config p/terraform --config p/github-actions --config p/secrets --config p/bash \
+            --config p/default --config p/terraform --config p/github-actions --config p/secrets \
             --error | tee evidence/semgrep-results.txt
 
       - name: Configure AWS credentials (read-only plan role)

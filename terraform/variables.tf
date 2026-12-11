@@ -25,6 +25,7 @@ variable "alert_email" {
   description = "Email address subscribed to security alerts. Empty disables the subscription."
   type        = string
   default     = ""
+  sensitive   = true
 }
 
 variable "github_oidc_subject_main" {
