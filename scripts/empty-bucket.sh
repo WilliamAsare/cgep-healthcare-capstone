@@ -14,13 +14,18 @@ if ! aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
   exit 0
 fi
 
+# Each batch (up to 1000 keys) goes to the CLI as a file: passed inline it
+# can exceed the OS argument-length limit.
+BATCH_FILE=$(mktemp)
+trap 'rm -f "$BATCH_FILE"' EXIT
+
 total=0
 while :; do
-  batch=$(aws s3api list-object-versions --bucket "$BUCKET" --max-items 1000 --output json \
-    | jq -c '{Objects: ([(.Versions // [])[], (.DeleteMarkers // [])[]] | map({Key, VersionId})), Quiet: true}')
-  n=$(echo "$batch" | jq '.Objects | length')
+  aws s3api list-object-versions --bucket "$BUCKET" --max-items 1000 --output json \
+    | jq -c '{Objects: ([(.Versions // [])[], (.DeleteMarkers // [])[]] | map({Key, VersionId})), Quiet: true}' > "$BATCH_FILE"
+  n=$(jq '.Objects | length' "$BATCH_FILE")
   [ "$n" -eq 0 ] && break
-  aws s3api delete-objects --bucket "$BUCKET" --delete "$batch" "${BYPASS[@]}" --output json \
+  aws s3api delete-objects --bucket "$BUCKET" --delete "file://$BATCH_FILE" "${BYPASS[@]}" --output json \
     | jq -r '(.Errors // [])[] | "  error: \(.Key) \(.Code) \(.Message)"'
   total=$((total + n))
   echo "$BUCKET: deleted $total object versions so far"
