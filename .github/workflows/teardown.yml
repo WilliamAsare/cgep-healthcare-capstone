@@ -1,0 +1,117 @@
+name: Teardown (decommission the capstone stack)
+
+# Manual, one-time decommissioning to bring the AWS account back to zero
+# cost. Requires typing the confirmation phrase AND approval of the
+# "production" environment. Irreversible: it deletes the workload, all
+# PHI test data, CloudTrail logs, and the Object Lock evidence vault
+# (overriding GOVERNANCE retention).
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "destroy acme-health" to confirm'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  AWS_REGION: us-east-1
+  TF_IN_AUTOMATION: true
+  TF_VERSION: 1.17.2
+  EVIDENCE_BUCKET: cgep-lab-grc-evidence-vault-b0851804
+  TRAIL_NAME: acme-health-intake-management-trail
+  AWS_RETRY_MODE: standard
+  AWS_MAX_ATTEMPTS: 6
+
+jobs:
+  teardown:
+    name: Destroy stack and evidence vault
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    concurrency:
+      group: healthcare-grc-apply
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Check confirmation phrase
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "destroy acme-health" ]; then
+            echo "::error::Confirmation phrase did not match. Nothing was changed."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Configure Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Configure AWS credentials (production role)
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ vars.AWS_PRODUCTION_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Stop CloudTrail so it stops writing to its bucket
+        run: aws cloudtrail stop-logging --name "$TRAIL_NAME" || echo "Trail not found or already stopped"
+
+      - name: Empty the uploads and CloudTrail buckets (all versions)
+        run: |
+          for prefix in acme-health-intake-uploads- acme-health-intake-cloudtrail-; do
+            for b in $(aws s3api list-buckets --query "Buckets[?starts_with(Name,'${prefix}')].Name" --output text); do
+              scripts/empty-bucket.sh "$b"
+            done
+          done
+
+      - name: Terraform destroy
+        run: |
+          terraform -chdir=terraform init -input=false
+          if ! terraform -chdir=terraform destroy -auto-approve -input=false -lock-timeout=5m; then
+            echo "::warning::First destroy attempt failed (likely a bucket refilled); emptying again and retrying once."
+            for prefix in acme-health-intake-uploads- acme-health-intake-cloudtrail-; do
+              for b in $(aws s3api list-buckets --query "Buckets[?starts_with(Name,'${prefix}')].Name" --output text); do
+                scripts/empty-bucket.sh "$b"
+              done
+            done
+            terraform -chdir=terraform destroy -auto-approve -input=false -lock-timeout=5m
+          fi
+
+      - name: Delete the evidence vault (overrides GOVERNANCE retention)
+        run: |
+          scripts/empty-bucket.sh "$EVIDENCE_BUCKET" --bypass-governance
+          if aws s3api head-bucket --bucket "$EVIDENCE_BUCKET" 2>/dev/null; then
+            aws s3api delete-bucket --bucket "$EVIDENCE_BUCKET"
+            echo "Deleted s3://$EVIDENCE_BUCKET"
+          fi
+
+      - name: Report what is left
+        run: |
+          {
+            echo "## Teardown result"
+            echo '```'
+            echo "Terraform state resources: $(terraform -chdir=terraform state list 2>/dev/null | wc -l)"
+            echo "acme-health buckets: $(aws s3api list-buckets --query "Buckets[?starts_with(Name,'acme-health-')].Name" --output text | wc -w)"
+            echo "Evidence vault exists: $(aws s3api head-bucket --bucket "$EVIDENCE_BUCKET" >/dev/null 2>&1 && echo yes || echo no)"
+            echo "KMS keys pending deletion (not billed):"
+            for k in $(aws kms list-keys --query 'Keys[].KeyId' --output text); do
+              aws kms describe-key --key-id "$k" --query 'KeyMetadata.[KeyManager,KeyState,Description,DeletionDate]' --output text 2>/dev/null \
+                | awk '$1=="CUSTOMER"' || true
+            done
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
