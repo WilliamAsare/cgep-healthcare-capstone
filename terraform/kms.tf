@@ -47,7 +47,8 @@ resource "aws_kms_alias" "phi" {
 # Separate CMK for the evidence vault. Evidence is not PHI, and keeping the
 # keys apart means a change to the PHI key policy cannot touch the audit
 # trail. Deleting this key would make every locked evidence object
-# unreadable, so it gets the maximum deletion window and prevent_destroy.
+# unreadable, so it gets the maximum deletion window. (prevent_destroy was
+# removed when the capstone was decommissioned; see teardown.yml.)
 resource "aws_kms_key" "evidence" {
   description             = "Customer-managed KMS key for the GRC evidence vault"
   enable_key_rotation     = true
@@ -58,10 +59,6 @@ resource "aws_kms_key" "evidence" {
     Name      = "acme-health-evidence-key"
     Purpose   = "Evidence vault encryption"
     Framework = "HIPAA"
-  }
-
-  lifecycle {
-    prevent_destroy = true
   }
 }
 

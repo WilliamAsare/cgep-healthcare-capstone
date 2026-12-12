@@ -1,5 +1,7 @@
 # Acme Health Patient Intake API: HIPAA GRC Capstone
 
+> **Status: decommissioned (December 2026).** The capstone was graded and the AWS stack, test data and evidence vault were destroyed with [`teardown.yml`](.github/workflows/teardown.yml) to return the account to zero cost. The code, policies, tests, OSCAL and pipeline history remain as the record; the `scripts/verify-evidence.sh` S3 checks will no longer find objects. Redeploy with `make deploy` or a push to `main`.
+
 CGE-P capstone. A fork of [`cgep-app-starter`](https://github.com/GRCEngClub/cgep-app-starter) with the governance layers wrapped around it. **Primary framework: HIPAA Security Rule.** Design reasoning is in [WRITEUP.md](WRITEUP.md).
 
 | Layer | Where |
